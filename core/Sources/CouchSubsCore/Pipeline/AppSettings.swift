@@ -166,6 +166,9 @@ public struct UserSettings: Codable, Equatable {
     public var overlayClickThrough = false
     /// Oyun paketlerindeki hazır Türkçe çeviriler kullanılır (yalnız İngilizce→Türkçe).
     public var gamePacks = true
+    /// "Yalnızca Oyun Paketi" (#1431): altyazıda yalnız oyun paketindeki hazır çeviriler gösterilir, pakette eşleşmeyen
+    /// okuma çeviri motoruna gitmez. Varsayılan kapalı; paketler kullanılmıyorsa etkisizdir (`PackOnlyMode`).
+    public var packOnlySubtitles = false
     /// Pakette bulunmayan İngilizce satırlar ortak havuza gönderilir (anonim; bkz. `LinePool`).
     public var sharePool = LinePool.enabledByDefault
     /// Oynanan oyun paketle tanınmazsa çeviri başladıktan iki dakika sonra bir kez sorulur (bkz. `GameSense`).
@@ -289,6 +292,7 @@ public struct UserSettings: Codable, Equatable {
         // Bozuk tek bir kayıt bütün kısayolları silmesin: okunamayan seçimler atlanır.
         hotkeys = ((try? values.decodeIfPresent([LossyHotkeyChoice].self, forKey: .hotkeys)) ?? []).compactMap(\.choice)
         gamePacks = try values.decodeIfPresent(Bool.self, forKey: .gamePacks) ?? defaults.gamePacks
+        packOnlySubtitles = try values.decodeIfPresent(Bool.self, forKey: .packOnlySubtitles) ?? defaults.packOnlySubtitles
         sharePool = try values.decodeIfPresent(Bool.self, forKey: .sharePool) ?? defaults.sharePool
         askGame = try values.decodeIfPresent(Bool.self, forKey: .askGame) ?? defaults.askGame
         usageData = try values.decodeIfPresent(Bool.self, forKey: .usageData) ?? defaults.usageData
@@ -500,4 +504,22 @@ extension SubtitlePipeline {
 private struct LossyHotkeyChoice: Decodable {
     let choice: HotkeyChoice?
     init(from decoder: Decoder) throws { choice = try? HotkeyChoice(from: decoder) }
+}
+
+public extension UserSettings {
+    /// Oyun paketleri kullanılıyor mu (açık ve İngilizce→Türkçe).
+    var usesGamePacks: Bool { gamePacks && sourceLanguage == "en" && targetLanguage == "tr" }
+    /// "Yalnızca Oyun Paketi" etkili mi (`PackOnlyMode`; Windows PackOnlySettings, Android AppSettings.usesPackOnlySubtitles).
+    var usesPackOnlySubtitles: Bool {
+        PackOnlyMode.active(gamePacks: gamePacks, source: sourceLanguage, target: targetLanguage, packOnly: packOnlySubtitles)
+    }
+}
+
+/// "Yalnızca Oyun Paketi" anahtarı ne zaman etkili (#1431): oyun paketleri açık, dil İngilizce→Türkçe ve anahtar açık.
+/// Paketler kapalıyken ya da başka dil çiftinde anahtar etkisizdir, satırlar her zamanki gibi çevrilir. Windows
+/// (PackOnlyMode.Active) ve Android (PackOnlyMode.active) aynı; ortak deneme dosyası Fixtures/pack-only.json.
+public enum PackOnlyMode {
+    public static func active(gamePacks: Bool, source: String, target: String, packOnly: Bool) -> Bool {
+        packOnly && gamePacks && source == "en" && target == "tr"
+    }
 }
