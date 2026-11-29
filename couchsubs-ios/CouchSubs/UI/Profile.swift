@@ -579,7 +579,9 @@ struct PhoneLogs: Transferable {
     static func file() throws -> URL {
         RemotePlayLog.flush()
         SubtitleLog.flush()
+        // Ekran yazısı ayarları (#1391): kayıtlı ayarlardan (PhoneModel'in okuduğu yer).
         let header = "CouchSubs iOS \(AppIdentity.version) · \(ProcessInfo.processInfo.operatingSystemVersionString)"
+            + "\n" + SubtitleLog.savedSettingsSummary()
         return try LogShare.write(header: header, logs: [
             ("remoteplay.log", RemotePlayLog.defaultFile),
             ("altyazi.log", SubtitleLog.defaultFile),
