@@ -450,6 +450,49 @@ public partial class ShellWindow : Window
         LogSendPopup.IsOpen = true;
     }
 
+    private void OnTopBarSize(object sender, SizeChangedEventArgs e) => FitTopBar();
+
+    /// <summary>
+    /// Üst çubuk üç sütundur (1fr auto 1fr): ortadaki sekmeler hep ortada, yanlara kalan genişliğin yarısı düşer. Pencere dar
+    /// olunca (küçük ekran, %125-150 ölçek, Türkçe "Günlüğü Kopyala"/"Günlüğü Gönder") sağdaki haplar yarıya sığmaz ve
+    /// sekmelerin üstüne biner (#1576). Önce hapların yazıları gizlenir (simge kalır), yine sığmazsa soldaki ad gizlenir.
+    /// Karar tam yazılı genişlikten verilir (gizli yazının son ölçülen genişliği eklenir); pencere genişleyince yazılar geri
+    /// gelir. Ölçüm için görünürlük aç-kapa yapılmaz: düzen sırasında bu, WPF düzenini döngüye sokup yarım bırakıyordu.
+    /// </summary>
+    internal void FitTopBar()
+    {
+        var width = TopBar.ActualWidth;
+        if (width <= 0) return;
+        // Yatay StackPanel çocuklarını sınırsız genişlikle ölçer: çocukların DesiredSize toplamı panelin doğal genişliği
+        // (panelin kendi DesiredSize'ı sütun genişliğiyle kırpılır).
+        static double Natural(System.Windows.Controls.Panel panel) =>
+            panel.Children.Cast<UIElement>().Sum(child => child.DesiredSize.Width);
+        if (LogCopyText.Visibility == Visibility.Visible)
+            hiddenLabelsWidth = LogCopyText.DesiredSize.Width + LogSendText.DesiredSize.Width;
+        if (BrandName.Visibility == Visibility.Visible) hiddenBrandWidth = BrandName.DesiredSize.Width;
+        var labels = LogCopyText.Visibility == Visibility.Visible;
+        var brand = BrandName.Visibility == Visibility.Visible;
+        var compactRight = Natural(RightBar) - (labels ? hiddenLabelsWidth : 0);
+        var compactBrand = Natural(Brand) - (brand ? hiddenBrandWidth : 0);
+        // Sekmelerle yan öğeler arasında en az s (12) boşluk kalsın.
+        var side = (width - Tabs.DesiredSize.Width) / 2 - Sp.V("s");
+        var hideLabels = compactRight + hiddenLabelsWidth > side || compactBrand + hiddenBrandWidth > side;
+        var hideBrand = hideLabels && (compactRight > side || compactBrand + hiddenBrandWidth > side);
+        SetTopBarCompact(hideLabels, hideBrand);
+    }
+
+    private double hiddenLabelsWidth, hiddenBrandWidth;
+
+    /// <summary>Üst çubuk dar mı (testler): hap yazıları gizli, ad gizli.</summary>
+    internal (bool Labels, bool Brand) TopBarCompact =>
+        (LogCopyText.Visibility != Visibility.Visible, BrandName.Visibility != Visibility.Visible);
+
+    private void SetTopBarCompact(bool labels, bool brand)
+    {
+        LogCopyText.Visibility = LogSendText.Visibility = labels ? Visibility.Collapsed : Visibility.Visible;
+        BrandName.Visibility = brand ? Visibility.Collapsed : Visibility.Visible;
+    }
+
     /// <summary>
     /// En küçük boy 1200 × 760 (tasarım). Ekranın çalışma alanı bundan küçükse (1366 × 768 dizüstü) pencere ekrana
     /// sığacak kadar küçülebilir; yoksa pencerenin altı görev çubuğunun arkasında kalırdı.
