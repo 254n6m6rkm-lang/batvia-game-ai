@@ -22,7 +22,7 @@ public static class UiCommands
         ["DECLINE"] = "Reddet", ["YES"] = "Evet", ["NO"] = "Hayır", ["CONFIRM"] = "Onayla", ["CANCEL"] = "İptal",
         ["GOODBYE"] = "Hoşça kal", ["GREET"] = "Selamla", ["TALK"] = "Konuş", ["DEFUSE"] = "Yatıştır",
         ["PROVOKE"] = "Kışkırt", ["WARN"] = "Uyar", ["OFFER RIDE"] = "Arabaya çağır", ["ENTER"] = "Gir",
-        ["LEAVE"] = "Ayrıl", ["SKIP"] = "Geç", ["CONTINUE"] = "Devam et", ["RETRY"] = "Tekrar dene",
+        ["LEAVE"] = "Çık", ["SKIP"] = "Geç", ["CONTINUE"] = "Devam et", ["RETRY"] = "Tekrar dene",
         ["RESTORE ALL"] = "Hepsini geri yükle", ["RESTORE DEFAULT"] = "Varsayılana döndür", ["PREVIEW"] = "Önizle",
         ["PAUSE PREVIEW"] = "Önizlemeyi durdur", ["ADJUST"] = "Ayarla", ["SCROLL"] = "Kaydır", ["REFUEL"] = "Yakıt al",
         ["LIFT"] = "Kaldır", ["ORDER"] = "Sipariş ver", ["MAYBE LATER"] = "Belki sonra", ["PHOTO STUDIO"] = "Fotoğraf stüdyosu",
@@ -40,6 +40,9 @@ public static class UiCommands
         ["GET OUT"] = "İn", ["STEAL"] = "Çal", ["HACK"] = "Hackle", ["LOOT"] = "Yağmala", ["COLLECT"] = "Topla",
         // GTA 6 telefonu ve bar menüsü ("SCROLL / SEND / BACK", "TIP $10 / ORDER / BARTENDER").
         ["SEND"] = "Gönder", ["TIP"] = "Bahşiş ver", ["BARTENDER"] = "Barmen",
+        // GTA 6 duş sahnesinin tuş eylemleri (#1606): kendi ek alanda tek sözcük bağlamsız çevriliyordu ("SCRUB" → "Ezik...",
+        // "LEAVE" → "Defolun."). Tuş eylemi emir kipinde: "LEAVE" her yerde "Çık".
+        ["SCRUB"] = "Ovala", ["LEAVE AND DRESS"] = "Çık ve giyin", ["MOVE HANDS"] = "Ellerini oynat",
     };
 
     /// <summary>
@@ -111,6 +114,17 @@ public static class UiCommands
             return item + " " + turkish;
         }
         return null;
+    }
+
+    /// <summary>
+    /// Kullanıcının kendi ek alanında <see cref="WithoutKeyGlyph"/>: sondaki tuş simgesi harfi yalnız kalanı bilinen bir tuş
+    /// çubuğu komutuysa (<see cref="Translate"/>) atılır (#1606: GTA 6 duş sahnesinde sol çubuk simgesi "L" okununca
+    /// "MOVE HANDS L" sözlükte bulunmuyor, tuş istemi sayılmayıp İngilizcenin üstü örtülüyordu). Mac/iPhone ve Android aynı.
+    /// </summary>
+    public static string WithoutCommandGlyph(string label)
+    {
+        var stripped = WithoutKeyGlyph(label);
+        return stripped != label && Translate(stripped) is not null ? stripped : label;
     }
 
     /// <summary>
@@ -296,5 +310,47 @@ public static class UiCommands
         }
         if (!any) return null;
         return string.Join(' ', string.Join($" {ButtonIcons.Marker} ", translated).Split(' ', StringSplitOptions.RemoveEmptyEntries));
+    }
+
+    /// <summary>Haritanın tuş çubuğu komutları: biri okunduysa ekran GTA 6 haritasıdır (<see cref="IsMapScreen"/>).</summary>
+    private static readonly HashSet<string> MapHints = new(StringComparer.Ordinal)
+    {
+        "RECENTER", "2D VIEW", "3D VIEW", "ADD MARKER", "ADD WAYPOINT", "SET DESTINATION", "REMOVE DESTINATION",
+    };
+
+    /// <summary>Haritanın görev listesinin bölüm başlıkları: ikisi birlikte okunduysa ekran haritadır (<see cref="IsMapScreen"/>).</summary>
+    private static readonly HashSet<string> MapSections = new(StringComparer.Ordinal)
+    {
+        "STORY", "OPTIONAL", "ROBBERIES", "STICK UPS", "TARGETS", "ACTIVITIES", "EXPLORATION",
+    };
+
+    /// <summary>
+    /// Okunan yazı haritanın yazısı mı (#1385, Android beta.118, CS-2DJKKN): kullanıcının kendi ek alanında harita düzenini
+    /// bulan dedektör yok (otomatik ekran yazısı kapalıyken hiç çalışmıyor); alan haritanın listesini okuyunca liste
+    /// satırları haritanın ortasına dev ikiz panele yazılıyordu. Simge imleriyle ve " / " ile ayrılan parçalardan biri
+    /// haritanın tuş çubuğu komutuysa ("RECENTER", "2D VIEW", "ADD MARKER") ya da iki ayrı bölüm başlığı ("STORY",
+    /// "OPTIONAL") okunduysa true. Parçanın başında ya da sonunda simgeden okunmuş en çok iki karakterlik kırıntı yok
+    /// sayılır. Mac/iPhone ve Android (UiCommands.isMapScreen) aynı.
+    /// </summary>
+    public static bool IsMapScreen(IEnumerable<string> paragraphs)
+    {
+        var sections = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var paragraph in paragraphs)
+        foreach (var piece in paragraph.Split([ButtonIcons.Marker, '/']))
+        {
+            var words = piece.ToUpperInvariant().Split(' ')
+                .Select(word => new string([.. word.Where(char.IsLetterOrDigit)]))
+                .Where(word => word.Length > 0).ToList();
+            if (words.Count == 0) continue;
+            var forms = new List<string> { string.Join(' ', words) };
+            if (words.Count >= 2 && words[0].Length <= 2) forms.Add(string.Join(' ', words.Skip(1)));
+            if (words.Count >= 2 && words[^1].Length <= 2) forms.Add(string.Join(' ', words.Take(words.Count - 1)));
+            foreach (var form in forms)
+            {
+                if (MapHints.Contains(form)) return true;
+                if (MapSections.Contains(form)) sections.Add(form);
+            }
+        }
+        return sections.Count >= 2;
     }
 }

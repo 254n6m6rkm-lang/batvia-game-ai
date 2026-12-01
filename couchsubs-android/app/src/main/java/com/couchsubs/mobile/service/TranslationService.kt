@@ -1036,6 +1036,8 @@ class TranslationService : Service() {
             prefetchTranslator = earlyTranslator ?: areaTranslator,
             readPhone = { flat -> areaReader.read(RegionPixels(flat.nv21, flat.width, flat.height, 0L)) }).apply {
             prefetchesTranslations = earlyTranslator != null
+            // Kendi ek alandaki tuş çubuğu da arayüz sözlüğünden (#1606; Mac/iPhone ve Windows gibi, hedef dil Türkçe).
+            translatesUiCommands = settings.sourceLanguage == "en" && settings.targetLanguage == "tr"
             subtitleEcho = com.couchsubs.mobile.core.SubtitleEcho.shared
             // Aşama süreleri (okuma, çizim, telefon izleme, bütün kare kopyası) 30 sn'de bir (beta.103 yavaşlık bildirimi).
             onTiming = { Log.i(TAG, it) }

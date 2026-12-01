@@ -258,6 +258,8 @@ public final class RegionWatcher {
     public var skipsTurkish = true
     /// Kısa İngilizce tuş komutlarını Türkçeye çevirir. Yalnız en → tr için açılır.
     public var translatesUiCommands = false
+    /// Bir alanın haritanın yazısını son okuduğu an (`mapText`).
+    private var mapTextAt: Int?
     public var onLog: ((String) -> Void)?
 
     /// Aşama süreleri (`StageTiming`; okuma, çizim ölçümü, tur, telefon okuması, bütün karenin çizimi); 30 sn'de bir
@@ -630,12 +632,14 @@ public final class RegionWatcher {
         let painting = DispatchTime.now().uptimeNanoseconds
         var candidate = Self.candidate(own, in: region, frame: crop, auto: area.auto, menu: area.menu,
                                        styled: true, kind: ScreenTextKind.of(area), screen: screen, beside: writesBeside)
+        // Harita düzeninde ikiz kutu yok; kullanıcının kendi alanında da (#1385): harita, okunan yazıdan anlaşılır (`mapText`).
+        let map = area.map || (!area.auto && mapText(candidate.paragraphs))
         if let blocks = candidate.blocks {
             let before = blocks.map { $0.paint?.mode }
             candidate.blocks = Self.steadyPaints(blocks, texts: Self.blockTexts(candidate).map(\.text), memory: &rowPaints,
-                                                 map: area.map, inPlace: !writesBeside)
+                                                 map: map, inPlace: !writesBeside)
             let kept = zip(before, candidate.blocks ?? []).filter { $0.0 != $0.1.paint?.mode }.count
-            if kept > 0 { onLog?("ek alan \(area.name): \(kept) satırın çizim kipi korundu\(area.map ? " (harita düzeni)" : "")") }
+            if kept > 0 { onLog?("ek alan \(area.name): \(kept) satırın çizim kipi korundu\(map ? " (harita düzeni)" : "")") }
         }
         timing.add(Self.stagePaint, nanoseconds: Int64(DispatchTime.now().uptimeNanoseconds - painting))
         if candidate.unsure != state.unsureLogged {
@@ -968,9 +972,8 @@ public final class RegionWatcher {
         let lines = ScreenTranslation.withoutDuplicateLines(read.map(ScreenTranslation.withoutEdgeMarks)
             .map(ScreenTranslation.withoutEdgeIcons)
             .map { line in
-                guard auto else { return line }
                 var line = line
-                line.text = UiCommands.withoutKeyGlyph(line.text)
+                line.text = auto ? UiCommands.withoutKeyGlyph(line.text) : UiCommands.withoutCommandGlyph(line.text)
                 return line
             })
         var paragraphs = ScreenTranslation.paragraphs(lines)
@@ -1040,7 +1043,9 @@ public final class RegionWatcher {
                                               upper: block.look!.upper, align: block.look!.align,
                                               words: TextPainter.words(joined),
                                               kind: kinds[n],
-                                              prompt: joined.contains(ButtonIcons.marker) || ButtonPrompts.isPrompt(IconText.plain(joined)))
+                                              // Bilinen tuş çubuğu komutu ("MOVE HANDS", simgesi okunmamış; #1606) da tuş istemidir.
+                                              prompt: joined.contains(ButtonIcons.marker) || ButtonPrompts.isPrompt(IconText.plain(joined))
+                                                  || UiCommands.translate(joined) != nil)
                 }
                 // Kare bir kez çizilir (ölçüm ve kişi resmi aynı noktalardan; bütün kare turda bir kez, `ScreenFrame`).
                 let pixels = whole != nil ? whole!.measured() : GamePhonePixels(frame)
@@ -1904,6 +1909,23 @@ public final class RegionWatcher {
     /// Satır bundan fazla yana kaydıysa (kareye oranla) eski yanına yazma/ikiz ölçüleri taşınmaz, satır örtülür.
     static let rowPaintShift = 0.02
 
+    /// Haritanın yazısı okunduktan sonra kendi alanlar bu kadar süre harita sayılır (`mapText`; ms).
+    static let mapTextHoldMs = 3000
+
+    /// Kullanıcının kendi alanında harita (#1385): okunan yazı haritanın yazısıysa (`UiCommands.isMapScreen`) ya da son
+    /// `mapTextHoldMs` içinde bir alan haritanın yazısını okuduysa true; ikiz kutu çizilmez, satırın yeri örtülür. Otomatik
+    /// alanın harita düzenini (`ExtraArea.map`) bulan dedektör kendi alanlar için yok (otomatik ekran yazısı kapalıyken hiç
+    /// çalışmıyor). Windows (MapText) ve Android (mapText) aynı.
+    func mapText(_ paragraphs: [String]) -> Bool {
+        let time = now()
+        if UiCommands.isMapScreen(paragraphs) {
+            mapTextAt = time
+            return true
+        }
+        guard let at = mapTextAt else { return false }
+        return time - at <= Self.mapTextHoldMs
+    }
+
     /// Satır başına sabit çizim kipi (#1365 beta.105, #1364'ün satır farkının devamı): kip her okumada boş alana bakılarak
     /// yeniden seçiliyordu; aynı satır art arda okumalarda örtü, yan ya da ikiz oluyordu (bir oturumda 237 yan, 139 örtü,
     /// 37 ikiz). Satırın kipi ilk çiziminde seçilir ve yazısı aynı kaldıkça değişmez:
@@ -2047,8 +2069,9 @@ public final class RegionWatcher {
         let prepared = paragraphs.map(IconText.protect)
         var result = paragraphs.map { paragraph in
             // Yalnız özel adlardan oluşan yazı ("JASON & LUCIA") çevrilmez (#859).
+            // Tuş çubuğu (#1606) paketten önce sözlükten: paket aynı sözcüğü diyalogdan çevirmiş olabilir ("SCRUB" → "Ezik...").
             ScreenTranslation.keepsNames(paragraph) ? paragraph
-                : packLookup?(IconText.plain(paragraph))?.text ?? (translatesUiCommands ? UiCommands.translate(paragraph) : nil)
+                : (translatesUiCommands ? UiCommands.translate(paragraph) : nil) ?? packLookup?(IconText.plain(paragraph))?.text
         }
         let readyCount = result.compactMap { $0 }.count
         // Zaten Türkçe olan parça (Türkçe harfleri düzleşmiş okunan PS5 menüsü de: "Bos alan", #1443) çevrilmez: aslı kalır,
@@ -2267,6 +2290,7 @@ public final class RegionWatcher {
         worldText.removeAll()
         autoSeen.removeAll()
         rowPaints.removeAll()
+        mapTextAt = nil
         observed.removeAll()
         rejectedKeys.removeAll()
         let lockShown = !screenLock.displayed.isEmpty

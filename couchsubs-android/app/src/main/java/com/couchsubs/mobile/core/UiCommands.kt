@@ -24,7 +24,7 @@ object UiCommands {
         "DECLINE" to "Reddet", "YES" to "Evet", "NO" to "Hayır", "CONFIRM" to "Onayla", "CANCEL" to "İptal",
         "GOODBYE" to "Hoşça kal", "GREET" to "Selamla", "TALK" to "Konuş", "DEFUSE" to "Yatıştır",
         "PROVOKE" to "Kışkırt", "WARN" to "Uyar", "OFFER RIDE" to "Arabaya çağır", "ENTER" to "Gir",
-        "LEAVE" to "Ayrıl", "SKIP" to "Geç", "CONTINUE" to "Devam et", "RETRY" to "Tekrar dene",
+        "LEAVE" to "Çık", "SKIP" to "Geç", "CONTINUE" to "Devam et", "RETRY" to "Tekrar dene",
         "RESTORE ALL" to "Hepsini geri yükle", "RESTORE DEFAULT" to "Varsayılana döndür", "PREVIEW" to "Önizle",
         "PAUSE PREVIEW" to "Önizlemeyi durdur", "ADJUST" to "Ayarla", "SCROLL" to "Kaydır", "REFUEL" to "Yakıt al",
         "LIFT" to "Kaldır", "ORDER" to "Sipariş ver", "MAYBE LATER" to "Belki sonra", "PHOTO STUDIO" to "Fotoğraf stüdyosu",
@@ -43,6 +43,9 @@ object UiCommands {
         "GET OUT" to "İn", "STEAL" to "Çal", "HACK" to "Hackle", "LOOT" to "Yağmala", "COLLECT" to "Topla",
         // GTA 6 telefonu ve bar menüsü ("SCROLL / SEND / BACK", "TIP $10 / ORDER / BARTENDER").
         "SEND" to "Gönder", "TIP" to "Bahşiş ver", "BARTENDER" to "Barmen",
+        // GTA 6 duş sahnesinin tuş eylemleri (#1606): kendi ek alanda tek sözcük bağlamsız çevriliyordu ("SCRUB" → "Ezik...",
+        // "LEAVE" → "Defolun."). Tuş eylemi emir kipinde: "LEAVE" her yerde "Çık".
+        "SCRUB" to "Ovala", "LEAVE AND DRESS" to "Çık ve giyin", "MOVE HANDS" to "Ellerini oynat",
     )
 
     /**
@@ -134,6 +137,16 @@ object UiCommands {
         val bracketed = last != core
         val glyph = bracketed || (upperHead && (letter.isLowerCase() || letter in "ABXYFEQRLIO"))
         return if (glyph) head.joinToString(" ") else label
+    }
+
+    /**
+     * Kullanıcının kendi ek alanında [withoutKeyGlyph]: sondaki tuş simgesi harfi yalnız kalanı bilinen bir tuş çubuğu
+     * komutuysa ([translate]) atılır (#1606: GTA 6 duş sahnesinde sol çubuk simgesi "L" okununca "MOVE HANDS L" sözlükte
+     * bulunmuyor, tuş istemi sayılmayıp İngilizcenin üstü örtülüyordu). Mac/iPhone ve Windows aynı.
+     */
+    fun withoutCommandGlyph(label: String): String {
+        val stripped = withoutKeyGlyph(label)
+        return if (stripped != label && translate(stripped) != null) stripped else label
     }
 
     /** Ardındaki tek harf kendisine ait olan sözcükler ("PRESS A", "PLAN B", "BUTTON X"). */
@@ -284,5 +297,36 @@ object UiCommands {
             i++
         }
         return out.joinToString(" ")
+    }
+
+    /** Haritanın tuş çubuğu komutları: biri okunduysa ekran GTA 6 haritasıdır ([isMapScreen]). */
+    private val mapHints = setOf("RECENTER", "2D VIEW", "3D VIEW", "ADD MARKER", "ADD WAYPOINT", "SET DESTINATION", "REMOVE DESTINATION")
+
+    /** Haritanın görev listesinin bölüm başlıkları: ikisi birlikte okunduysa ekran haritadır ([isMapScreen]). */
+    private val mapSections = setOf("STORY", "OPTIONAL", "ROBBERIES", "STICK UPS", "TARGETS", "ACTIVITIES", "EXPLORATION")
+
+    /**
+     * Okunan yazı haritanın yazısı mı (#1385, Android beta.118, CS-2DJKKN): kullanıcının kendi ek alanında harita düzenini
+     * bulan dedektör yok (otomatik ekran yazısı kapalıyken hiç çalışmıyor); alan haritanın listesini okuyunca liste satırları
+     * haritanın ortasına dev ikiz panele yazılıyordu. Simge imleriyle ve " / " ile ayrılan parçalardan biri haritanın tuş
+     * çubuğu komutuysa ("RECENTER", "2D VIEW", "ADD MARKER") ya da iki ayrı bölüm başlığı ("STORY", "OPTIONAL") okunduysa
+     * true. Parçanın başında ya da sonunda simgeden okunmuş en çok iki karakterlik kırıntı yok sayılır. Mac/iPhone ve
+     * Windows (UiCommands.isMapScreen / IsMapScreen) aynı.
+     */
+    fun isMapScreen(paragraphs: List<String>): Boolean {
+        val sections = HashSet<String>()
+        for (paragraph in paragraphs) for (piece in paragraph.split(ButtonIcons.MARKER, '/')) {
+            val words = piece.uppercase(Locale.ROOT).split(' ').map { word -> word.filter { it.isLetterOrDigit() } }
+                .filter { it.isNotEmpty() }
+            if (words.isEmpty()) continue
+            val forms = mutableListOf(words.joinToString(" "))
+            if (words.size >= 2 && words.first().length <= 2) forms.add(words.drop(1).joinToString(" "))
+            if (words.size >= 2 && words.last().length <= 2) forms.add(words.dropLast(1).joinToString(" "))
+            for (form in forms) {
+                if (form in mapHints) return true
+                if (form in mapSections) sections.add(form)
+            }
+        }
+        return sections.size >= 2
     }
 }
