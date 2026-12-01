@@ -528,7 +528,8 @@ class SubtitlePipeline(
             if (fresh) onLog?.invoke("kendi altyazısı: \"$excerpt\" karede okundu, " +
                 "yok sayıldı (görüntü kaynağı CouchSubs'ın OBS katmanını da içeriyor; OBS'te Kaynak projektörünü seçin)")
         }
-        var rows = learnedPrompts.filter(seen).withoutOcrNoise().joiningRows().withoutLeadingMarks()
+        var rows = learnedPrompts.filter(seen).withLatinLetters().withoutOcrNoise().joiningRows().withoutLeadingMarks()
+            .withoutRepeatedNames()
         for (prompt in learnedPrompts.removed) {
             if (prompt == loggedLearnedPrompt) continue
             loggedLearnedPrompt = prompt
@@ -1222,6 +1223,9 @@ class SubtitlePipeline(
             if (!shouldSend) settled.settle(source, request.box, target = true, shown = false, time = now())
             if (request.number <= lastShown || !shouldSend || request.superseded) return
             val onScreen = request.number == lineOnScreen
+            // Ekranda daha eski bir satır geri gelip eski çevirisiyle gösterildi: bu geç sonuç onun üstüne yazmaz.
+            val current = lineOnScreen
+            if (!onScreen && current != null && current < request.number) return
             val left = request.leftAt
             // Satır ekrandan çoktan kalktıysa çevirisi sonraki sahnenin üstüne düşmesin.
             if (!onScreen && left != null && isLate(request, now())) return
