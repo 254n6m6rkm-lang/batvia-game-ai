@@ -1,0 +1,79 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+name: Batvia iOS - build check
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: batvia-ios-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: macos-26
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Fetch Chiaki
+        run: git submodule update --init --depth 1 third-party/chiaki-ng
+
+      - name: Toolchain identity
+        id: key
+        run: |
+          echo "chiaki=$(git rev-parse HEAD:third-party/chiaki-ng)" >> "$GITHUB_OUTPUT"
+          echo "xcode=$(xcodebuild -version | tr '\n' ' ' | tr -cs 'A-Za-z0-9.' '-')" >> "$GITHUB_OUTPUT"
+          echo "DEVELOPER_DIR=$(xcode-select -p)" >> "$GITHUB_ENV"
+          xcodebuild -version
+
+      - name: Cache iOS native libraries
+        id: native
+        uses: actions/cache@v4
+        with:
+          path: third-party/build/ios-iphoneos
+          key: batvia-ios-${{ steps.key.outputs.chiaki }}-${{ steps.key.outputs.xcode }}-${{ hashFiles('scripts/build-chiaki-ios.sh', 'third-party/patches/**') }}
+
+      - name: Install build tools
+        run: |
+          curl -fsSL "https://github.com/yonaskolb/XcodeGen/releases/download/2.48.0/xcodegen.zip" -o "$RUNNER_TEMP/xcodegen.zip"
+          unzip -q "$RUNNER_TEMP/xcodegen.zip" -d "$RUNNER_TEMP/xcodegen"
+          echo "$RUNNER_TEMP/xcodegen/xcodegen/bin" >> "$GITHUB_PATH"
+          if [ "${{ steps.native.outputs.cache-hit }}" != "true" ]; then brew install cmake ninja pkg-config protobuf; fi
+
+      - name: Compile iOS Remote Play
+        if: steps.native.outputs.cache-hit != 'true'
+        run: SLICES=iphoneos JOBS=4 ./scripts/build-chiaki-ios.sh
+
+      - name: Assemble native framework
+        run: ./scripts/make-cchiaki-xcframework.sh
+
+      - name: Generate iOS project
+        run: |
+          mkdir -p dist/tv-app
+          cd couchsubs-ios
+          xcodegen generate
+
+      - name: Compile unsigned iPhone app
+        working-directory: couchsubs-ios
+        run: |
+          set -o pipefail
+          xcodebuild -project CouchSubs.xcodeproj -scheme CouchSubs -configuration Release -destination 'generic/platform=iOS' -derivedDataPath "$RUNNER_TEMP/dd-ios" CODE_SIGNING_ALLOWED=NO build 2>&1 | tee "$RUNNER_TEMP/batvia-ios.log"
+
+      - name: Keep build diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: batvia-ios-build-log
+          path: ${{ runner.temp }}/batvia-ios.log
+          if-no-files-found: ignore
+          retention-days: 7
+
+      - name: Verify Samsung TV package
+        run: |
+          test -s "$RUNNER_TEMP/dd-ios/Build/Products/Release-iphoneos/CouchSubs.app/tv/couchsubs-samsung.wgt"
+          echo "iOS app compiled and Samsung TV package present. This build is unsigned and cannot be installed."
