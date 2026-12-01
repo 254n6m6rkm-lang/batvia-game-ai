@@ -3,7 +3,7 @@
 # Remote Play kütüphanesi önce derlenmeli: scripts/build-chiaki-ios.sh (bkz. docs/ios-plan.md).
 name: CouchSubs
 options:
-  bundleIdPrefix: com.couchsubs
+  bundleIdPrefix: com.batvia.gameai
   deploymentTarget:
     iOS: "16.0"
   developmentLanguage: en
@@ -16,8 +16,8 @@ settings:
     SWIFT_VERSION: "5.0"
     MARKETING_VERSION: "0.1.0"
     CURRENT_PROJECT_VERSION: "1"
-    # Enmera (kuruluş hesabı; Mac uygulamasını imzalayan takım).
-    DEVELOPMENT_TEAM: 79N3CT6T46
+    # Batvia: DEVELOPMENT_TEAM is supplied by the signing build, never by upstream.
+    DEVELOPMENT_TEAM: ""
     CODE_SIGN_STYLE: Automatic
     # libchiaki ve bağımlılıkları yalnız arm64 için derleniyor (cihaz ve Apple Silicon simülatörü).
     ARCHS: arm64
@@ -125,7 +125,7 @@ targets:
     info:
       path: CouchSubs/Info.plist
       properties:
-        CFBundleDisplayName: CouchSubs
+        CFBundleDisplayName: Batvia Game AI
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         CFBundleLocalizations: [en, tr]
@@ -164,7 +164,7 @@ targets:
         CSPacksAppSecret: $(PACKS_APP_SECRET)
         FacebookAppID: $(FACEBOOK_APP_ID)
         FacebookClientToken: $(FACEBOOK_CLIENT_TOKEN)
-        FacebookDisplayName: CouchSubs
+        FacebookDisplayName: Batvia Game AI
         # Meta reklam kimliği (IDFA) hiç toplamaz; olaylar karşılama ekranından sonra kendiliğinden de gönderilir
         # (Integrations.startMeta).
         FacebookAutoLogAppEventsEnabled: false
@@ -178,14 +178,11 @@ targets:
           - SKAdNetworkIdentifier: n38lu8286q.skadnetwork
     entitlements:
       path: CouchSubs/CouchSubs.entitlements
-      properties:
-        # PS5 ve TV'yi ağda bulmak (UDP yayını, SSDP) bu yetkiyi ister; Apple'dan ayrıca istenir
-        # (developer.apple.com/contact/request/networking-multicast). Onay gelene kadar cihaz imzası için
-        # bu satır kaldırılır ve PS5/TV adresi elle yazılır (docs/ios-plan.md).
-        com.apple.developer.networking.multicast: true
+      # Initial device test uses manual IP entry until Apple grants multicast permission.
+      properties: {}
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.couchsubs.ios
+        PRODUCT_BUNDLE_IDENTIFIER: com.batvia.gameai.ios
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         # Yalnız iPhone: iPad'de iPhone uyumluluk kipinde açılır (App Store iPad ekran görüntüsü istemez).
         TARGETED_DEVICE_FAMILY: "1"
@@ -202,7 +199,7 @@ targets:
       - target: CouchSubs
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.couchsubs.ios.tests
+        PRODUCT_BUNDLE_IDENTIFIER: com.batvia.gameai.ios.tests
         GENERATE_INFOPLIST_FILE: YES
         TEST_HOST: "$(BUILT_PRODUCTS_DIR)/CouchSubs.app/CouchSubs"
         BUNDLE_LOADER: "$(TEST_HOST)"
