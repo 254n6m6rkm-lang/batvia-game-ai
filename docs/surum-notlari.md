@@ -11,6 +11,11 @@ CouchSubs'ın yeni deneme sürümü. Türkçe dil desteği olmayan PS5 oyunları
 - **Lies of P ve tuş çubukları** (#1587): Ortasında tuş simgesi olan tuş çubukları çevrilmiyor; kenardan kesik HUD yazıları altyazı sanılıp ekranda asılı kalmıyor.
 - **PS5 ağdan düşünce kendiliğinden yeniden bağlanma** (#1595): PS5 Wi-Fi'dan düşerse uygulama 15 dakika boyunca ağı yormadan yeniden deniyor; PS5 dönünce çeviri kendiliğinden sürüyor.
 - **GTA 6 harita kartı** (#1591): Kartın açıklaması kartın sol kenarına hizalı, tek boyutta çiziliyor.
+- **Xbox 'boşta' kopması** (#1599): Kendi kumandanızla oynarken Xbox yayını 15-70 dakikada bir 'boşta' diye kapatmıyor; uygulama Xbox'ın uyarısını yanıtlıyor.
+- **Ara sahnede kısa satırlar** (#1596): Ekran yazıları bir an menü sanılınca bekletilen konuşma satırları TV'de atlanmıyor.
+- **Bozuk okunan satırlar ve tuş ipuçları** (#1601): Türkçe harflerle bozuk okunan İngilizce satırlar çevrilmiyor; simgesi okunmayan tuş ipuçları da tanınıyor; RDR2 karakter adları çevrilmiyor (ücretsiz motor ve DeepL).
+- **GTA 6 dar harita kartı** (#1603): Kısa satırlara sarılmış açıklama tek paragraf olarak çevriliyor.
+- **TV açılışta bağlanma** (#1604, TV uygulaması 0.9.130): TV açılırken ilk deneme yanıtsız kalırsa bilgisayarın/telefonun adresi yeniden soruluyor.
 
 **beta.118'de gelenler:** PS4 eşleştirme düzeltmesi, ünlem satırlarının çevrilmemesi.
 
