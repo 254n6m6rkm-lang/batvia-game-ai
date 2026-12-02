@@ -371,7 +371,7 @@ struct RootView: View {
             }
         }
         // Ayarlar › Uygulama › Tema: Açık, Koyu (varsayılan, Mac ile aynı) ya da Sisteme Uy; anahtarlar her yerde yeni dilde.
-        .preferredColorScheme(model.settings.appearance.colorScheme)
+        .preferredColorScheme(model.settings.appearance.colorScheme ?? .dark)
         // Tek hareket kapısı: çeviri sürerken, hareketi azaltta, Geçiş Animasyonları kapalıyken ya da uygulama arka
         // plandayken sürekli animasyonlar durur (yalnız kısa geri bildirimler kalır).
         .dsMotionGate(translating: model.isRunning)

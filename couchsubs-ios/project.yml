@@ -3,6 +3,9 @@
 # Remote Play kütüphanesi önce derlenmeli: scripts/build-chiaki-ios.sh (bkz. docs/ios-plan.md).
 name: CouchSubs
 options:
+  preGenCommand: >-
+    /usr/bin/sips -s format png -z 1024 1024 CouchSubs/Assets.xcassets/Logo.imageset/batvia-logo.jpg
+    --out CouchSubs/Assets.xcassets/AppIcon.appiconset/icon-1024.png >/dev/null
   bundleIdPrefix: com.batvia.gameai
   deploymentTarget:
     iOS: "16.0"
@@ -72,11 +75,11 @@ targets:
       # Ekran metinleri Mac uygulamasıyla aynı katalogda (Türkçe).
       - path: ../mac/CouchSubs/Resources/Localizable.xcstrings
         buildPhase: resources
-      - path: ../design/tokens.json
+      - path: Branding/tokens.json
         buildPhase: resources
       # Yeni arayüzün tasarım değerleri, alt reklam şeridinin reklamları ve uygulama simgeleri (Mac ve Windows aynı
       # dosyaları okur).
-      - path: ../design/yeni-arayuz/tasarim.json
+      - path: Branding/tasarim.json
         buildPhase: resources
       - path: ../design/yeni-arayuz/reklamlar.json
         buildPhase: resources

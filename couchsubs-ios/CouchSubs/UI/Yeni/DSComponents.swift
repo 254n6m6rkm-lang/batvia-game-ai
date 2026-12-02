@@ -662,58 +662,33 @@ struct DSSelect<Value: Hashable>: View {
 
 // MARK: Logo
 
-/// CouchSubs logosu, arka plansız: yalnız kanepe ve iki amber altyazı çubuğu (design/logo.svg ile aynı geometri, 640 × 464).
+/// Batvia's original gold gaming/AI monogram. Keep the existing API for all screens.
 struct DSLogoMark: View {
     var height: CGFloat = 26
-    /// Çubuklar yavaşça daralıp genişler (yalnız hareket kapısı açıkken; telefonda varsayılan kapalı).
     var breathing = false
-    @Environment(\.dsMotionGate) private var gate
-    @State private var narrow = false
 
     var body: some View {
-        let scale = height / 464
-        ZStack(alignment: .topLeading) {
-            rect(282, 290, 460, 320, 52, .dsLogoBack, scale)
-            bar(367, 362, 290, 50, scale)
-            bar(414, 436, 196, 50, scale)
-            rect(262, 690, 40, 44, 12, .dsLogoSeat, scale)
-            rect(722, 690, 40, 44, 12, .dsLogoSeat, scale)
-            rect(202, 446, 112, 254, 56, .dsLogoSeat, scale)
-            rect(710, 446, 112, 254, 56, .dsLogoSeat, scale)
-            rect(202, 574, 620, 126, 56, .dsLogoSeat, scale)
-        }
-        .frame(width: 640 * scale, height: height, alignment: .topLeading)
-        .onAppear { narrow = breathing && gate.ambient }
-        .onChange(of: gate.ambient) { open in narrow = breathing && open }
-        .accessibilityHidden(true)
-    }
-
-    private func rect(_ x: CGFloat, _ y: CGFloat, _ w: CGFloat, _ h: CGFloat, _ r: CGFloat, _ color: Color, _ s: CGFloat) -> some View {
-        RoundedRectangle(cornerRadius: r * s, style: .continuous)
-            .fill(color)
-            .frame(width: w * s, height: h * s)
-            .offset(x: (x - 192) * s, y: (y - 280) * s)
-    }
-
-    private func bar(_ x: CGFloat, _ y: CGFloat, _ w: CGFloat, _ h: CGFloat, _ s: CGFloat) -> some View {
-        Capsule()
-            .fill(Color.dsAmber)
-            .frame(width: w * s, height: h * s)
-            .scaleEffect(x: narrow ? 0.6 : 1, y: 1, anchor: .center)
-            .animation(narrow ? .easeInOut(duration: 0.8).repeatForever(autoreverses: true) : nil, value: narrow)
-            .offset(x: (x - 192) * s, y: (y - 280) * s)
+        Image("Logo")
+            .resizable()
+            .interpolation(.high)
+            .scaledToFit()
+            .frame(width: height, height: height)
+            .clipShape(RoundedRectangle(cornerRadius: height * 0.22, style: .continuous))
+            .accessibilityHidden(true)
     }
 }
 
-/// Logo + "CouchSubs" (ana ekranın üst satırı).
+/// Batvia Game AI header.
 struct DSBrand: View {
     var body: some View {
         HStack(spacing: DS.space("s")) {
-            DSLogoMark(height: 24)
-            Text(verbatim: "CouchSubs").font(.system(.subheadline, weight: .bold)).foregroundStyle(Color.dsText)
+            DSLogoMark(height: 36)
+            Text(verbatim: "Batvia Game AI")
+                .font(.system(.headline, weight: .bold))
+                .foregroundStyle(Color.dsText)
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(Text(verbatim: "CouchSubs"))
+        .accessibilityLabel(Text(verbatim: "Batvia Game AI"))
     }
 }
 
