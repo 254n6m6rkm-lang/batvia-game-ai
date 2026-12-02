@@ -24,6 +24,8 @@ struct CouchSubsApp: App {
     @State private var stream = StreamWindowController()
     /// Oyun penceresinin üstündeki katman: telefonun yerinde Türkçe çizimi ve yerinde çevrilen öğeler (#1479).
     @State private var gameWindowLayer = GameWindowOverlayController()
+    /// "Ekranı Karart" (#1584): CouchSubs'ın ekranını örten siyah pencere.
+    @State private var dim = ScreenDimWindowController()
     #if !APP_STORE
     /// Sparkle: her açılışta ve uygulama açıkken saatte bir GitHub'daki son sürüme bakar; testlerde başlamaz.
     private let updater = SPUStandardUpdaterController(
@@ -60,6 +62,7 @@ struct CouchSubsApp: App {
                     overlay.attach(model)
                     stream.attach(model)
                     gameWindowLayer.attach(model)
+                    dim.attach(model)
                     CrashNotice.shared.checkOnce()
                     AppUpdateNotice.shared.checkOnce()
                     #if !APP_STORE
