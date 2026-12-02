@@ -375,7 +375,8 @@ final class PhoneModel: ObservableObject {
         let tokenSink = XboxTokenSink()
         self.tokenSink = tokenSink
         xboxAuth = XboxAuth(userToken: xboxToken, onUserToken: { token in tokenSink.handler?(token) })
-        let loaded = defaults.data(forKey: StoreKey.settings).flatMap { try? JSONDecoder().decode(UserSettings.self, from: $0) }
+        // Çözülemeyen kayıt silinmez, "settings.bozuk" altında saklanır (#1598).
+        let loaded = UserSettings.loadSaved(from: defaults, key: StoreKey.settings)
         // Uygulama oturum sürerken kapandıysa oyunun profili açık kalmış olabilir: genel alanlar geri gelir.
         var curated = GameAreas.restored((loaded ?? UserSettings()).withCuratedModels())
         // beta.63'te varsayılan açık gelen otomatik ekran yazısı bir kez kapatılır; açık olanlara bir kez söylenir.

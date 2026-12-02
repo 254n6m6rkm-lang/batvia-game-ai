@@ -275,59 +275,59 @@ public struct UserSettings: Codable, Equatable {
     public init(from decoder: Decoder) throws {
         let values = try decoder.container(keyedBy: CodingKeys.self)
         let defaults = UserSettings()
-        region = try values.decodeIfPresent(CropRegion.self, forKey: .region) ?? defaults.region
+        region = (try? values.decodeIfPresent(CropRegion.self, forKey: .region)) ?? defaults.region
         areaPreset = (try? values.decodeIfPresent(AreaPreset.self, forKey: .areaPreset)) ?? AreaPreset.matching(region)
-        keepAreaCentered = try values.decodeIfPresent(Bool.self, forKey: .keepAreaCentered) ?? defaults.keepAreaCentered
+        keepAreaCentered = (try? values.decodeIfPresent(Bool.self, forKey: .keepAreaCentered)) ?? defaults.keepAreaCentered
         extraAreas = Array(((try? values.decodeIfPresent([ExtraArea].self, forKey: .extraAreas)) ?? defaults.extraAreas)
             .prefix(ExtraArea.maxCount))
-        style = try values.decodeIfPresent(SubtitleStyle.self, forKey: .style) ?? defaults.style
-        sourceLanguage = try values.decodeIfPresent(String.self, forKey: .sourceLanguage) ?? defaults.sourceLanguage
-        targetLanguage = try values.decodeIfPresent(String.self, forKey: .targetLanguage) ?? defaults.targetLanguage
+        style = (try? values.decodeIfPresent(SubtitleStyle.self, forKey: .style)) ?? defaults.style
+        sourceLanguage = (try? values.decodeIfPresent(String.self, forKey: .sourceLanguage)) ?? defaults.sourceLanguage
+        targetLanguage = (try? values.decodeIfPresent(String.self, forKey: .targetLanguage)) ?? defaults.targetLanguage
         dubbing = (try? values.decodeIfPresent(DubbingSettings.self, forKey: .dubbing)) ?? defaults.dubbing
-        onlineTranslation = try values.decodeIfPresent(Bool.self, forKey: .onlineTranslation) ?? defaults.onlineTranslation
+        onlineTranslation = (try? values.decodeIfPresent(Bool.self, forKey: .onlineTranslation)) ?? defaults.onlineTranslation
         let engine = (try? values.decodeIfPresent(TranslationEngine.self, forKey: .onlineEngine)) ?? defaults.onlineEngine
         onlineEngine = engine == .free ? defaults.onlineEngine : engine
-        geminiModel = try values.decodeIfPresent(String.self, forKey: .geminiModel) ?? defaults.geminiModel
-        geminiPaidTier = try values.decodeIfPresent(Bool.self, forKey: .geminiPaidTier) ?? defaults.geminiPaidTier
-        openAIModel = try values.decodeIfPresent(String.self, forKey: .openAIModel) ?? defaults.openAIModel
-        claudeModel = try values.decodeIfPresent(String.self, forKey: .claudeModel) ?? defaults.claudeModel
-        deepSeekModel = try values.decodeIfPresent(String.self, forKey: .deepSeekModel) ?? defaults.deepSeekModel
-        localAIBaseURL = try values.decodeIfPresent(String.self, forKey: .localAIBaseURL) ?? defaults.localAIBaseURL
-        localAIModel = try values.decodeIfPresent(String.self, forKey: .localAIModel) ?? defaults.localAIModel
+        geminiModel = (try? values.decodeIfPresent(String.self, forKey: .geminiModel)) ?? defaults.geminiModel
+        geminiPaidTier = (try? values.decodeIfPresent(Bool.self, forKey: .geminiPaidTier)) ?? defaults.geminiPaidTier
+        openAIModel = (try? values.decodeIfPresent(String.self, forKey: .openAIModel)) ?? defaults.openAIModel
+        claudeModel = (try? values.decodeIfPresent(String.self, forKey: .claudeModel)) ?? defaults.claudeModel
+        deepSeekModel = (try? values.decodeIfPresent(String.self, forKey: .deepSeekModel)) ?? defaults.deepSeekModel
+        localAIBaseURL = (try? values.decodeIfPresent(String.self, forKey: .localAIBaseURL)) ?? defaults.localAIBaseURL
+        localAIModel = (try? values.decodeIfPresent(String.self, forKey: .localAIModel)) ?? defaults.localAIModel
         aiInstruction = (try? values.decodeIfPresent(String.self, forKey: .aiInstruction)) ?? defaults.aiInstruction
         output = (try? values.decodeIfPresent(SubtitleOutput.self, forKey: .output)) ?? defaults.output
-        overlayClickThrough = try values.decodeIfPresent(Bool.self, forKey: .overlayClickThrough) ?? defaults.overlayClickThrough
+        overlayClickThrough = (try? values.decodeIfPresent(Bool.self, forKey: .overlayClickThrough)) ?? defaults.overlayClickThrough
         freeAreaTarget = (try? values.decodeIfPresent(ResultTarget.self, forKey: .freeAreaTarget)) ?? defaults.freeAreaTarget
         // Bozuk tek bir kayıt bütün kısayolları silmesin: okunamayan seçimler atlanır.
         hotkeys = ((try? values.decodeIfPresent([LossyHotkeyChoice].self, forKey: .hotkeys)) ?? []).compactMap(\.choice)
-        gamePacks = try values.decodeIfPresent(Bool.self, forKey: .gamePacks) ?? defaults.gamePacks
-        packOnlySubtitles = try values.decodeIfPresent(Bool.self, forKey: .packOnlySubtitles) ?? defaults.packOnlySubtitles
-        sharePool = try values.decodeIfPresent(Bool.self, forKey: .sharePool) ?? defaults.sharePool
-        askGame = try values.decodeIfPresent(Bool.self, forKey: .askGame) ?? defaults.askGame
-        usageData = try values.decodeIfPresent(Bool.self, forKey: .usageData) ?? defaults.usageData
-        usageNoticeSeen = try values.decodeIfPresent(Bool.self, forKey: .usageNoticeSeen) ?? defaults.usageNoticeSeen
+        gamePacks = (try? values.decodeIfPresent(Bool.self, forKey: .gamePacks)) ?? defaults.gamePacks
+        packOnlySubtitles = (try? values.decodeIfPresent(Bool.self, forKey: .packOnlySubtitles)) ?? defaults.packOnlySubtitles
+        sharePool = (try? values.decodeIfPresent(Bool.self, forKey: .sharePool)) ?? defaults.sharePool
+        askGame = (try? values.decodeIfPresent(Bool.self, forKey: .askGame)) ?? defaults.askGame
+        usageData = (try? values.decodeIfPresent(Bool.self, forKey: .usageData)) ?? defaults.usageData
+        usageNoticeSeen = (try? values.decodeIfPresent(Bool.self, forKey: .usageNoticeSeen)) ?? defaults.usageNoticeSeen
         settingsLayoutNoticeSeen = (try? values.decodeIfPresent(Bool.self, forKey: .settingsLayoutNoticeSeen)) ?? defaults.settingsLayoutNoticeSeen
-        showSpeakerNames = try values.decodeIfPresent(Bool.self, forKey: .showSpeakerNames) ?? defaults.showSpeakerNames
-        speakerColors = try values.decodeIfPresent(Bool.self, forKey: .speakerColors) ?? defaults.speakerColors
-        fastSubtitleDetection = try values.decodeIfPresent(Bool.self, forKey: .fastSubtitleDetection) ?? defaults.fastSubtitleDetection
+        showSpeakerNames = (try? values.decodeIfPresent(Bool.self, forKey: .showSpeakerNames)) ?? defaults.showSpeakerNames
+        speakerColors = (try? values.decodeIfPresent(Bool.self, forKey: .speakerColors)) ?? defaults.speakerColors
+        fastSubtitleDetection = (try? values.decodeIfPresent(Bool.self, forKey: .fastSubtitleDetection)) ?? defaults.fastSubtitleDetection
         misreadWaitMs = (try? values.decodeIfPresent(Int.self, forKey: .misreadWaitMs)) ?? defaults.misreadWaitMs
         partialWaitMs = (try? values.decodeIfPresent(Int.self, forKey: .partialWaitMs)) ?? defaults.partialWaitMs
-        autoReadGamePhone = try values.decodeIfPresent(Bool.self, forKey: .autoReadGamePhone) ?? defaults.autoReadGamePhone
-        phoneMessagesPanel = try values.decodeIfPresent(Bool.self, forKey: .phoneMessagesPanel) ?? defaults.phoneMessagesPanel
-        drawScreenInPlace = try values.decodeIfPresent(Bool.self, forKey: .drawScreenInPlace) ?? defaults.drawScreenInPlace
-        gameAreaPresets = try values.decodeIfPresent(Bool.self, forKey: .gameAreaPresets) ?? defaults.gameAreaPresets
-        setTextApart = try values.decodeIfPresent(Bool.self, forKey: .setTextApart) ?? defaults.setTextApart
-        autoScreenText = try values.decodeIfPresent(Bool.self, forKey: .autoScreenText) ?? defaults.autoScreenText
-        autoScreenTextReset = try values.decodeIfPresent(Bool.self, forKey: .autoScreenTextReset) ?? defaults.autoScreenTextReset
-        screenTextExtrasReset = try values.decodeIfPresent(Bool.self, forKey: .screenTextExtrasReset) ?? defaults.screenTextExtrasReset
-        gamePhoneReenabled = try values.decodeIfPresent(Bool.self, forKey: .gamePhoneReenabled) ?? defaults.gamePhoneReenabled
-        screenTextPhone = try values.decodeIfPresent(Bool.self, forKey: .screenTextPhone) ?? defaults.screenTextPhone
-        screenTextMission = try values.decodeIfPresent(Bool.self, forKey: .screenTextMission) ?? defaults.screenTextMission
-        screenTextHelp = try values.decodeIfPresent(Bool.self, forKey: .screenTextHelp) ?? defaults.screenTextHelp
-        screenTextMenus = try values.decodeIfPresent(Bool.self, forKey: .screenTextMenus) ?? defaults.screenTextMenus
-        screenTextOther = try values.decodeIfPresent(Bool.self, forKey: .screenTextOther) ?? defaults.screenTextOther
+        autoReadGamePhone = (try? values.decodeIfPresent(Bool.self, forKey: .autoReadGamePhone)) ?? defaults.autoReadGamePhone
+        phoneMessagesPanel = (try? values.decodeIfPresent(Bool.self, forKey: .phoneMessagesPanel)) ?? defaults.phoneMessagesPanel
+        drawScreenInPlace = (try? values.decodeIfPresent(Bool.self, forKey: .drawScreenInPlace)) ?? defaults.drawScreenInPlace
+        gameAreaPresets = (try? values.decodeIfPresent(Bool.self, forKey: .gameAreaPresets)) ?? defaults.gameAreaPresets
+        setTextApart = (try? values.decodeIfPresent(Bool.self, forKey: .setTextApart)) ?? defaults.setTextApart
+        autoScreenText = (try? values.decodeIfPresent(Bool.self, forKey: .autoScreenText)) ?? defaults.autoScreenText
+        autoScreenTextReset = (try? values.decodeIfPresent(Bool.self, forKey: .autoScreenTextReset)) ?? defaults.autoScreenTextReset
+        screenTextExtrasReset = (try? values.decodeIfPresent(Bool.self, forKey: .screenTextExtrasReset)) ?? defaults.screenTextExtrasReset
+        gamePhoneReenabled = (try? values.decodeIfPresent(Bool.self, forKey: .gamePhoneReenabled)) ?? defaults.gamePhoneReenabled
+        screenTextPhone = (try? values.decodeIfPresent(Bool.self, forKey: .screenTextPhone)) ?? defaults.screenTextPhone
+        screenTextMission = (try? values.decodeIfPresent(Bool.self, forKey: .screenTextMission)) ?? defaults.screenTextMission
+        screenTextHelp = (try? values.decodeIfPresent(Bool.self, forKey: .screenTextHelp)) ?? defaults.screenTextHelp
+        screenTextMenus = (try? values.decodeIfPresent(Bool.self, forKey: .screenTextMenus)) ?? defaults.screenTextMenus
+        screenTextOther = (try? values.decodeIfPresent(Bool.self, forKey: .screenTextOther)) ?? defaults.screenTextOther
         screenTextBeside = (try? values.decodeIfPresent(Bool.self, forKey: .screenTextBeside)) ?? defaults.screenTextBeside
-        xboxAudioOnDevice = try values.decodeIfPresent(Bool.self, forKey: .xboxAudioOnDevice) ?? defaults.xboxAudioOnDevice
+        xboxAudioOnDevice = (try? values.decodeIfPresent(Bool.self, forKey: .xboxAudioOnDevice)) ?? defaults.xboxAudioOnDevice
         appearance = (try? values.decodeIfPresent(AppAppearance.self, forKey: .appearance)) ?? defaults.appearance
         startupSound = (try? values.decodeIfPresent(Bool.self, forKey: .startupSound)) ?? defaults.startupSound
         transitionAnimations = (try? values.decodeIfPresent(Bool.self, forKey: .transitionAnimations)) ?? defaults.transitionAnimations
@@ -448,7 +448,7 @@ public struct DubbingSettings: Codable, Equatable {
     public init(from decoder: Decoder) throws {
         let values = try decoder.container(keyedBy: CodingKeys.self)
         let defaults = DubbingSettings()
-        enabled = try values.decodeIfPresent(Bool.self, forKey: .enabled) ?? defaults.enabled
+        enabled = (try? values.decodeIfPresent(Bool.self, forKey: .enabled)) ?? defaults.enabled
         output = (try? values.decodeIfPresent(DubbingOutput.self, forKey: .output)) ?? defaults.output
         cast = (try? values.decodeIfPresent(VoiceCast.self, forKey: .cast)) ?? defaults.cast
         engine = (try? values.decodeIfPresent(DubbingEngine.self, forKey: .engine)) ?? defaults.engine
@@ -533,5 +533,25 @@ public extension UserSettings {
 public enum PackOnlyMode {
     public static func active(gamePacks: Bool, source: String, target: String, packOnly: Bool) -> Bool {
         packOnly && gamePacks && source == "en" && target == "tr"
+    }
+}
+
+public extension UserSettings {
+    /// Bozuk ayar kaydının saklandığı anahtarın eki (Windows `settings.bozuk-<tarih>.json` ile aynı ilke; #1598).
+    static let corruptBackupSuffix = ".bozuk"
+
+    /// UserDefaults'taki kayıtlı ayarlar. Alanlar tek tek hoşgörüyle çözülür (tanınmayan ya da yanlış türde değer yalnız o
+    /// alanı varsayılana döndürür); kayıt yine de çözülemezse silinmez, üstüne yazılmadan önce `<anahtar>.bozuk` altında
+    /// saklanır ve günlüğe "Ayarlar okunamadı, varsayılanla başlandı" yazılır. Kayıt yoksa (ilk açılış) ya da bozuksa nil.
+    static func loadSaved(from defaults: UserDefaults, key: String) -> UserSettings? {
+        guard let data = defaults.data(forKey: key) else { return nil }
+        do {
+            return try JSONDecoder().decode(UserSettings.self, from: data)
+        } catch {
+            let backup = key + corruptBackupSuffix
+            if defaults.data(forKey: backup) == nil { defaults.set(data, forKey: backup) }
+            SubtitleLog.write("Ayarlar okunamadı, varsayılanla başlandı (bozuk kayıt \(backup) altında saklandı): \(error)")
+            return nil
+        }
     }
 }

@@ -676,13 +676,18 @@ public sealed class DpapiAppStore : IAppStore
 /// <summary>Sıradan ayarlar: %LOCALAPPDATA%\CouchSubs\settings.json.</summary>
 public sealed class FileSettingsStore : ISettingsStore
 {
-    private static readonly string FilePath = Path.Combine(AppPaths.Data, "settings.json");
-
-    public UserSettings Load()
+    /// <summary>
+    /// Atomik kayıt, .bak yedeği, kilitli dosyada yeniden deneme, bozuk dosyayı yana alma ve tanınmayan değerde alan
+    /// bazlı varsayılan (<see cref="SettingsFile"/>; #1598). Ayar dosyasıyla ilgili her durum hem hata.log'a hem altyazı
+    /// günlüğüne yazılır ("Günlüğü gönder" ile gelir).
+    /// </summary>
+    private readonly SettingsFile file = new(Path.Combine(AppPaths.Data, "settings.json"), line =>
     {
-        try { return ExtraAreaMigration.Load(File.ReadAllText(FilePath)); }
-        catch (Exception error) when (error is IOException or JsonException or UnauthorizedAccessException) { return new UserSettings(); }
-    }
+        StartupGuard.Log(line, null);
+        SubtitleLog.Write(line);
+    });
+
+    public UserSettings Load() => file.Load();
 
     /// <summary>
     /// Dosya o an yazılamıyorsa (antivirüs ya da eşitleme kilitlemiş) ayar bellekte geçerli kalır ve sonraki kayıtta
@@ -692,8 +697,7 @@ public sealed class FileSettingsStore : ISettingsStore
     {
         try
         {
-            Directory.CreateDirectory(AppPaths.Data);
-            File.WriteAllText(FilePath, JsonSerializer.Serialize(settings));
+            file.Save(settings);
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException)
         {

@@ -1140,7 +1140,8 @@ final class AppModel: ObservableObject {
         let tvKeySaved = store.load(String.self, for: StoreKey.tvKey) != nil
         let paired = tv != nil && tvKeySaved
         let saved = defaults.data(forKey: StoreKey.settings)
-        let loaded = saved.flatMap { try? JSONDecoder().decode(UserSettings.self, from: $0) } ?? UserSettings()
+        // Çözülemeyen kayıt silinmez, "settings.bozuk" altında saklanır (#1598).
+        let loaded = UserSettings.loadSaved(from: defaults, key: StoreKey.settings) ?? UserSettings()
         // Xbox (Beta): konsol türü, Microsoft jetonu ve seçilen Xbox.
         let platform = defaults.string(forKey: XboxStoreKey.platform).flatMap(ConsolePlatform.init(rawValue:)) ?? .playstation
         self.platform = platform

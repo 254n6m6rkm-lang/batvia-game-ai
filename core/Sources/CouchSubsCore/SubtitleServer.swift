@@ -123,15 +123,15 @@ public struct SubtitleStyle: Codable, Equatable, Sendable {
     public init(from decoder: Decoder) throws {
         let values = try decoder.container(keyedBy: CodingKeys.self)
         let defaults = SubtitleStyle()
-        fontSize = try values.decodeIfPresent(Int.self, forKey: .fontSize) ?? defaults.fontSize
-        bottomPercent = try values.decodeIfPresent(Int.self, forKey: .bottomPercent) ?? defaults.bottomPercent
+        fontSize = (try? values.decodeIfPresent(Int.self, forKey: .fontSize)) ?? defaults.fontSize
+        bottomPercent = (try? values.decodeIfPresent(Int.self, forKey: .bottomPercent)) ?? defaults.bottomPercent
         placement = (try? values.decodeIfPresent(SubtitlePlacement.self, forKey: .placement)) ?? defaults.placement
-        background = try values.decodeIfPresent(Int.self, forKey: .background) ?? defaults.background
+        background = (try? values.decodeIfPresent(Int.self, forKey: .background)) ?? defaults.background
         backgroundShape = (try? values.decodeIfPresent(SubtitleBackgroundShape.self, forKey: .backgroundShape)) ?? defaults.backgroundShape
-        bold = try values.decodeIfPresent(Bool.self, forKey: .bold) ?? defaults.bold
+        bold = (try? values.decodeIfPresent(Bool.self, forKey: .bold)) ?? defaults.bold
         textColor = (try? values.decodeIfPresent(SubtitleTextColor.self, forKey: .textColor)) ?? defaults.textColor
         displayMode = (try? values.decodeIfPresent(TVDisplayMode.self, forKey: .displayMode)) ?? defaults.displayMode
-        stackPrevious = try values.decodeIfPresent(Bool.self, forKey: .stackPrevious) ?? defaults.stackPrevious
+        stackPrevious = (try? values.decodeIfPresent(Bool.self, forKey: .stackPrevious)) ?? defaults.stackPrevious
         backgroundColor = Self.hex((try? values.decodeIfPresent(String.self, forKey: .backgroundColor)) ?? nil) ?? defaults.backgroundColor
         textHex = Self.hex((try? values.decodeIfPresent(String.self, forKey: .textHex)) ?? nil)
         nameColorMode = (try? values.decodeIfPresent(NameColorMode.self, forKey: .nameColorMode)) ?? defaults.nameColorMode
