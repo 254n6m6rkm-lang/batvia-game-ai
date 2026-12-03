@@ -268,11 +268,11 @@
   }, 2000);
 
   function load(key) {
-    try { return window.localStorage.getItem('batvia.' + key); } catch (e) { return null; }
+    try { return window.localStorage.getItem('couchsubs.' + key); } catch (e) { return null; }
   }
 
   function save(key, value) {
-    try { window.localStorage.setItem('batvia.' + key, String(value)); } catch (e) {}
+    try { window.localStorage.setItem('couchsubs.' + key, String(value)); } catch (e) {}
   }
 
   // Anahtar sunucuya aittir: telefon ve bilgisayar arasında geçişte birbirine gönderilmez.
