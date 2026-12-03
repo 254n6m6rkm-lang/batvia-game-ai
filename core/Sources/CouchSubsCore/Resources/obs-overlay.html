@@ -65,6 +65,9 @@
   /* Yerinde birebir çizim (TV ile aynı): opak, köşesiz, gölgesiz; satırlar kendi yerinde, kesilmez. */
   .phone-blocks .phone.exact { padding: 0; border-radius: 0; box-shadow: none; text-shadow: none; white-space: nowrap; overflow: visible; }
   .phone-blocks .phone.exact .exact-line { position: absolute; left: 0; right: 0; white-space: nowrap; }
+  /* "Köşe: Köşeli" (style.corners, #1613; TV style.css body.square ile aynı): altyazı, ek alan ve kendiliğinden bulunan ekran
+     yazısı kutuları düz dikdörtgen. GTA 6 telefonunun balonları ve paneli oyunun kendi şeklini taklit eder, değişmez. */
+  body.square #line, body.square .region, body.square .phone-blocks .phone.auto { border-radius: 0; }
 </style>
 </head>
 <body>
@@ -271,6 +274,7 @@
   function apply(style) {
     style = style || {};
     lastStyle = style;
+    document.body.classList.toggle('square', style.corners === 'square');
     // "Ekran yazılarını altyazıdan ayır" (alanı göndermeyen eski uygulamada açık).
     setApart = style.setApart !== false;
     var size = Number(fixed.size || style.fontSize || 48);
@@ -674,6 +678,18 @@
     return drawn;
   }
 
+  // Çizilen yazı ölçülenden genişse (yazı tipi ölçümden sonra yüklendi; #1606, TV fitDrawn ile aynı) en geniş satır kutuya
+  // sığana dek yazı küçülür: taşan satır kutunun başından taşıp tuş simgesinin üstüne biniyordu.
+  function fitDrawn(el, width, size) {
+    for (var tries = 0; tries < 4; tries++) {
+      var widest = 0;
+      for (var i = 0; i < el.children.length; i++) widest = Math.max(widest, el.children[i].scrollWidth);
+      if (widest <= Math.ceil(width) + 0.5 || widest <= 0) return;
+      size = Math.max(1, Math.floor(size * width / widest * 100) / 100 - tries * 0.5);
+      el.style.fontSize = size + 'px';
+    }
+  }
+
   function placeExact(host, items) {
     var width = window.innerWidth || 1920, height = window.innerHeight || 1080;
     var probe = document.createElement('span');
@@ -721,6 +737,7 @@
         el.appendChild(row);
       });
       host.appendChild(el);
+      fitDrawn(el, place.width, place.fontSize);
     });
   }
 

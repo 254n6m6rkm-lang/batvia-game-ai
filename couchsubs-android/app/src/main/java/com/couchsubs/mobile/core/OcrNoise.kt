@@ -90,20 +90,24 @@ object OcrNoise {
      * ayrı çevriliyor, TV'de cümlenin başında "II" görünüyor, aynı replik iki kez çevrilip işaretli ve işaretsiz okunuşu
      * birbirinin yerine geçiyordu (GitHub #1443). Yalnız satırın başındaki en çok üç parça ve ardından büyük harfle başlayan
      * cümle (en az bir küçük harfli sözcüğüyle; "II Fast Furious" gibi başlık kalır) varsa atılır. Satır ortasındaki "II"
-     * ("Mafia II") ve tek başına "I" dokunulmaz; "0"/"O"/"1" ancak cümle noktalamayla bitiyorsa işarettir. Ayrı okunan
+     * ("Mafia II") dokunulmaz; tek başına "I" ancak renkli adın okunuşuysa atılır ([nameMark], #1576); "0"/"O"/"1" ancak cümle noktalamayla bitiyorsa işarettir. Ayrı okunan
      * işaret parçası cümleye satır birleşince yapışır; altyazı hattı birleşmiş satırda da uygular ([Reading.withoutLeadingMarks]).
      * Mac/iPhone (OcrNoise.withoutLeadingMark) ve Windows (OcrNoise.WithoutLeadingMark) aynı kuralı uygular.
      */
     fun withoutLeadingMark(line: String): String {
         val tokens = line.split(Regex("\\s+")).filter { it.isNotEmpty() }
+        // Konuşan adına yapışık açılan parantez ("[Billy: Holy shit."; #1576 beta.121): işaret adın önüne yapışmış.
+        if (tokens.size > 1 && isBracketedLabel(tokens[0])) return (listOf(tokens[0].drop(1)) + tokens.drop(1)).joinToString(" ")
         var marks = if (tokens.size >= 3 && tokens[0] == "I" && tokens[1] == "I") 2 else 0
         var digit = false
-        while (marks < 3 && marks < tokens.size - 1) {
-            val kind = leadingMark(tokens[marks]) ?: break
+        while (marks < 4 && marks < tokens.size - 1) {
+            val kind = leadingMark(tokens[marks]) ?: nameMark(tokens, marks) ?: break
             digit = digit || kind
             marks++
         }
         if (marks == 0) return line
+        // "Yr. Y o, what's up": adın kırıntısından sonraki "Y" küçük harfle süren sözcüğün ("Yo") baş harfidir (#1576).
+        if (marks > 1 && tokens[marks - 1] == "Y" && tokens[marks].firstOrNull { it.isLetter() }?.isLowerCase() == true) marks--
         val rest = tokens.drop(marks)
         val first = rest[0]
         val letter = first.firstOrNull { it.isLetter() } ?: return line
@@ -125,10 +129,81 @@ object OcrNoise {
         // Tek başına "I" zamirdir; önünde noktalama varsa (";I..") işarettir. Tırnakla başlayan "I" (alıntı) ve tireyle
         // kekeleyen "I-I" zamirdir.
         if (strokes == "I" && (token[0] == 'I' || token[0] == '"' || token[0] == '“')) return null
-        if (token[0] == 'I' && token.any { it == '-' || it == '–' || it == '—' }) return null
+        if (isStutter(token)) return null
         // Tire, alt çizgi, tırnak ya da madde imi yapışmış "1" sayı değil işarettir (".1-", "1_•"): cümle sonu aranmaz.
         val junk = token.any { it in BULLETS || it in MARK_JUNK }
         return !junk && strokes.all { it == '1' }
+    }
+
+    /** Tireyle kekeleyen zamir ("I-I", "I-I-I,"); "II-I" kekeleme değil işarettir (#1576). */
+    private fun isStutter(token: String): Boolean {
+        val core = token.trimEnd('.', ',', ';', ':', '!', '?')
+        if (core.length < 3 || core.length % 2 == 0) return false
+        return core.withIndex().all { (i, c) -> if (i % 2 == 0) c == 'I' else c == '-' || c == '–' || c == '—' }
+    }
+
+    /**
+     * Satır başında kendi başına işaret olan kırıntı: tek açılan parantez ("( Niggas..."), noktalamalı simge harfi ("h:",
+     * "f.", "h'", "N'"), tek kapanan parantez ya da kesme (") What the hell", "' Eat my…"), açılan parantezli çizgi
+     * ("(III"), renkli adın "Y" okunuşu ("Y", "(Y.", "yr", [isNameRemnant]) ya da başka bir işaretten sonra gelen tire
+     * ("I - We can..."). En çok dört parça atılır ("k' ) N' v You a bitch…", #1576 beta.121).
+     */
+    private fun isLooseMark(token: String, afterMark: Boolean): Boolean {
+        if (token in listOf("(", "[", ")", "]", "'", "’")) return true
+        if (afterMark && token.isNotEmpty() && token.all { it == '-' || it == '–' || it == '—' }) return true
+        if (isNameRemnant(token, afterMark)) return true
+        // Açılan parantezli çizgi ("(III There's…") ve kesmeli büyük simge harfi ("N'"; #1576 beta.121).
+        if (token.length in 3..4 && token[0] == '(' && token.drop(1).all { it in STROKES }) return true
+        if (token.length == 2 && token[0].lowercaseChar() in GLYPH_LETTERS && (token[1] == '\'' || token[1] == '’')) return true
+        if (token.length < 2 || token[0] !in GLYPH_LETTERS) return false
+        return token.drop(1).all { it in ".,;:'’" }
+    }
+
+    /** Büyük harfle başlayıp iki noktayla biten tek sözcüklü ad ("Lucia:", "Bae-Luxe:"). */
+    private fun isBareLabel(token: String): Boolean {
+        if (token.length < 3 || token.last() != ':' || !token[0].isUpperCase()) return false
+        val body = token.substring(1, token.length - 1)
+        return body.all { it.isLetter() || it in "'’.-" } && body.any { it.isLowerCase() }
+    }
+
+    /** Açılan parantez yapışmış konuşan adı ("[Billy:", "(Lucia:"); kapanan parantez yok. */
+    private fun isBracketedLabel(token: String): Boolean =
+        token.length >= 4 && (token[0] == '[' || token[0] == '(') && isBareLabel(token.drop(1))
+
+    /**
+     * Renkli konuşan adının (Roxy, Bae-Luxe…) "Y", "Y.", "(Y.", "yr", "Yr." okunuşu (#1576 beta.121, GTA 6: "Y Stupid-ass
+     * nigga.", "yr Stupid-ass nigga.", "(Y. He gonna have to…", "h' y Ay, real-ass…"). Küçük "y" yalnız başka bir işaretten
+     * sonra kırıntıdır ("y" İspanyolcada sözcüktür). Ardından küçük harfle süren okuma ("Y o, I got…", "Y up.", "Y ago:")
+     * adın ya da sözcüğün bölünmüş halidir; withoutLeadingMark onu büyük harf koşuluyla korur. Mac/iPhone
+     * (OcrNoise.isNameRemnant) ve Windows (OcrNoise.IsNameRemnant) aynı kuralı uygular.
+     */
+    private fun isNameRemnant(token: String, afterMark: Boolean): Boolean {
+        val core = token.trimStart('(').trimEnd('.', ',', ';', ':', '\'', '’')
+        return core == "Y" || core == "Yr" || core == "yr" || (afterMark && token == "y")
+    }
+
+    /**
+     * Renkli konuşan adının "I", "I.", "I:", "I.-", "I," okunuşu (#1576 beta.120, GTA 6: "I. How you know...", "I: Yeah,
+     * all the way...", "I - They gotta be tracking it!", "I Them sneakers sold out..."). Ardından (başka işaretler atlanarak)
+     * büyük harfle başlayan ve zamir "I" olmayan sözcük gelirse işarettir; "I," ancak hemen ardından işaret gelirse ("I,
+     * Ili. You see..."; "I, for one" ve "I, Jason" kalır). Kekeleyen "I-I" ve "I - I don't know." dokunulmaz.
+     * Mac/iPhone (OcrNoise.nameMark) ve Windows (OcrNoise.NameMark) aynı kuralı uygular.
+     */
+    private fun nameMark(tokens: List<String>, index: Int): Boolean? {
+        val token = tokens[index]
+        if (isLooseMark(token, index > 0)) return false
+        // Konuşan adının önündeki tek büyük simge harfi ("J Lucia: All that,"; #1576 beta.121).
+        if (token.length == 1 && token[0].isUpperCase() && token[0].lowercaseChar() in GLYPH_LETTERS &&
+            index + 1 < tokens.size && isBareLabel(tokens[index + 1])) return false
+        if (token[0] != 'I' || !token.drop(1).all { it in ".,;:-–—" }) return null
+        var next = index + 1
+        while (next < tokens.size && (leadingMark(tokens[next]) != null || isLooseMark(tokens[next], true))) next++
+        if (next >= tokens.size) return null
+        if (token == "I," && next == index + 1) return null
+        val word = tokens[next]
+        if (word == "I" || listOf("I'", "I’", "I-", "I–", "I—").any { word.startsWith(it) }) return null
+        val letter = word.trimStart('"', '\'', '“', '‘').firstOrNull() ?: return null
+        return if (letter.isLetter() && letter.isUpperCase()) false else null
     }
 
     /** Bir okumanın ne kadar sözcük gibi göründüğü; aynı karenin iki okumasından iyisini seçmek için. */
@@ -255,14 +330,15 @@ object OcrNoise {
     }
 
     /**
-     * Kesmeyle başlayan iki dik çizgi ("'II", "'ll", "'Il", "’lI"): yazı tanıma "I'll"ın baştaki "I"sını kaçırıp kesmeden
+     * Kesmeyle başlayan iki ya da üç dik çizgi ("'II", "'ll", "'Il", "’lI", "'III"; #1576 beta.121):
+     * yazı tanıma "I'll"ın baştaki "I"sını kaçırıp kesmeden
      * sonraki "ll"yi "II" okuyor ("Stranger: 'II bet you did.", GitHub #1443, beta.113 Windows günlüğü). Yalnız konuşmanın
      * başında (satır başı, konuşan adından ya da cümle sonundan sonra), ardında küçük harfle başlayan sözcük varsa "I'll"
      * yazılır; kesmesiz "II"/"Il" ("Il est", "Mafia II") ve büyük harfle süren satır (konuşma işareti,
      * [withoutLeadingMark]) dokunulmaz. Mac/iPhone (OcrNoise.isMisreadIll) ve Windows (OcrNoise.IsMisreadIll) aynı.
      */
     private fun isMisreadIll(lead: String, core: String): Boolean =
-        lead.isNotEmpty() && (lead.last() == '\'' || lead.last() == '’') && core.length == 2 &&
+        lead.isNotEmpty() && (lead.last() == '\'' || lead.last() == '’') && core.length in 2..3 &&
             core.all { it == 'I' || it == 'l' || it == '|' }
 
     /** "l", "|", "l'm", "|'ll" → "I", "I'm", "I'll" (null: böyle bir okuma değil). */

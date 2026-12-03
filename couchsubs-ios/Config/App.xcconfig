@@ -4,9 +4,9 @@
 
 // Paket sunucusu (server/packs, Cloudflare Worker). Sır değildir; paketler ücretsiz ve herkese açık.
 // "//" xcconfig'te yorum olduğu için https:/$()/... yazılır. Secrets.xcconfig'te başka adres verilebilir.
-PACKS_API_BASE_URL = https:/$()/couchsubs-packs.enmera.workers.dev
+PACKS_API_BASE_URL =
 // Yedek adres: workers.dev'e ulaşılamazsa (ağ hatası/zaman aşımı/5xx) denenir (#583); aynı Worker.
-PACKS_API_FALLBACK_URL = https:/$()/couchsubs-packs.enmeraapps.com
+PACKS_API_FALLBACK_URL =
 // İstek imzasının sırrı (server/packs, PackSigning). Depoda değil: Secrets.xcconfig ya da derlemede PACKS_APP_SECRET=…
 // (scripts/release-appstore.sh ~/.config/couchsubs/packs.env'den verir). Boşsa paket indirme kapalı.
 PACKS_APP_SECRET =

@@ -439,8 +439,10 @@ public enum TextPainter {
                 pixels[p + 2] = UInt8(max(0, min(255, c.b)))
             }
         }
-        return "data:image/png;base64," + ButtonIcons.png(pixels, stride: ow * 4, x: 0, y: 0, width: ow, height: oh)
-            .base64EncodedString()
+        // Eksik ya da bozuk PNG gönderilmez: TV'de bozuk resim simgesi olarak görünür (#1654).
+        let png = ButtonIcons.png(pixels, stride: ow * 4, x: 0, y: 0, width: ow, height: oh)
+        guard ButtonIcons.isPNG([UInt8](png)) else { return nil }
+        return ButtonIcons.pngDataPrefix + png.base64EncodedString()
     }
 
     /// Kare (CGImage) üzerinden kişi resmi.
@@ -959,6 +961,18 @@ public enum TextPainter {
                     used.append((s.l, s.t, s.r, s.b))
                     break
                 }
+            }
+        }
+        // Liste tek yerleşimle çizilir (#1606): bir satırına hiçbir yanda yer bulunamazsa (o satır örtülecekse) listenin
+        // bütün satırları örtülür. Eskiden GTA 6 istem sütununda "TAUNT" ve "LOCALS" yanına yazılıyor, yanında yer
+        // bulunamayan "GREET" yerinde örtülüyordu. Windows (TextPaint.cs) ve Android (TextPaint.kt) aynı.
+        for list in lists {
+            let members = list.0.filter { rooms[$0] != nil && !boxed.contains($0) }
+            guard members.count >= 2, members.contains(where: { result[$0].mode != .beside }) else { continue }
+            for m in members {
+                result[m].mode = .cover
+                result[m].spot = nil
+                result[m].spotRoom = nil
             }
         }
         // Çakışma: yanına yazılan Türkçenin uzayabileceği alan (spotRoom) başka bir Türkçenin alanına ya da ikiz kutuya

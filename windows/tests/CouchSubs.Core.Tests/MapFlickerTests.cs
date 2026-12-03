@@ -110,6 +110,26 @@ public class MapFlickerTests
         }
     }
 
+    /// <summary>
+    /// Harita düzeni geç bulununca (CS-SF2Y83, iPhone 1.0.17): harita açılırken tuş çubuğu ("RECENTER", "ADD MARKER")
+    /// düzen bulunmadan ikiz seçildi; düzen bulunduktan sonra satır hafızası ikizi geri taşıyor, haritanın üstünde dev ikiz
+    /// kutular kalıyordu. Düzen sürerken saklı ikiz geri gelmez, satır yerinde örtülür. Mac ve Android aynı.
+    /// </summary>
+    [Fact]
+    public void StoredTwinDoesNotReturnInMapLayout()
+    {
+        var memory = new Dictionary<string, RegionWatcher.RowPaint>();
+        (string Text, TextBox Box)[] rows = [("RECENTER", new TextBox(0.30, 0.93, 0.36, 0.96)), ("ADD MARKER", new TextBox(0.40, 0.93, 0.47, 0.96))];
+        string?[] Pass(string mode, bool map)
+        {
+            var blocks = rows.Select((row, i) => new RegionWatcher.Block(i, 1, row.Box, 0.03) { Paint = Paint(mode, row.Box) }).ToList();
+            return [.. RegionWatcher.SteadyPaints(blocks, [.. rows.Select(row => row.Text)], memory, map).Select(block => block.Paint?.Mode)];
+        }
+        Assert.Equal<string?>([PaintMode.Twin, PaintMode.Twin], Pass("twin", false));
+        Assert.Equal<string?>([PaintMode.Cover, PaintMode.Cover], Pass("twin", true));
+        Assert.Equal<string?>([PaintMode.Cover, PaintMode.Cover], Pass("beside", true));
+    }
+
     [Fact]
     public void RowPaintStaysWhileTextUnchanged()
     {
@@ -179,5 +199,21 @@ public class MapFlickerTests
         Assert.Equal(["Search for the Skunk Ape"], Read("Kh Search for the Skunk Ape"));
         Assert.Equal(["Go Find The Boat"], Read("Go Find The Boat"));
         Assert.Empty(Read("ocdich for the onurn Ape", confidence: 0.5));
+    }
+
+    /// <summary>
+    /// #1606: kullanıcının kendi ek alanında da görev simgesi ("Kk") yazı değildir; önceden "Kk Ağaç Heykelleri Arama"
+    /// çevriliyor, örtü simgenin üstüne biniyordu.
+    /// </summary>
+    [Fact]
+    public void OwnAreaDropsMissionBadge()
+    {
+        static IReadOnlyList<string> Read(string text)
+        {
+            var line = new TextLine(text, new TextBox(0.1, 0.3, 0.5, 0.34));
+            return RegionWatcher.MakeCandidate(new Reading([line]), new CropRegion(0.2, 0.5, 0.05, 0.6), styled: true).Paragraphs;
+        }
+        Assert.Equal(["Find The Effigies"], Read("Kk Find The Effigies"));
+        Assert.Equal(["Go Find The Boat"], Read("Go Find The Boat"));
     }
 }

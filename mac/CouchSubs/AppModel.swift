@@ -68,7 +68,8 @@ protocol AppServices: AnyObject {
     func testLocalAI(server: LocalAIServer, key: String) async -> Result<String, AIFailure>
     func discoverConsoles() async -> [ConsoleInfo]
     func accountId(fromRedirect url: URL) async throws -> Data
-    func register(host: String, accountId: Data, pin: UInt32) async throws -> RegisteredConsole
+    /// `target`: aramada bulunan ya da elle seçilen konsolun hedefi; nil: adres sorulur, yanıt yoksa iki tür denenir (#1672).
+    func register(host: String, accountId: Data, pin: UInt32, target: Int?) async throws -> RegisteredConsole
     func discoverTVs() async -> [LGTV]
     /// TV ile eşleşir ve TV uygulamasını sunucu adresiyle başlatmayı dener.
     func pairTV(_ tv: LGTV, key: String?, server: String, accessKey: String) async throws -> TVPairing
@@ -281,8 +282,8 @@ final class LiveServices: AppServices {
         try await PSNAccount.accountId(fromRedirect: url)
     }
 
-    func register(host: String, accountId: Data, pin: UInt32) async throws -> RegisteredConsole {
-        try await Registration.register(host: host, accountId: accountId, pin: pin)
+    func register(host: String, accountId: Data, pin: UInt32, target: Int?) async throws -> RegisteredConsole {
+        try await Registration.register(host: host, accountId: accountId, pin: pin, target: target)
     }
 
     func discoverTVs() async -> [LGTV] {
@@ -663,9 +664,11 @@ enum AppError: LocalizedError, Equatable {
 struct DetailedError: LocalizedError, Equatable {
     let error: AppError
     let detail: String?
+    /// İletideki konsolun türü: PS5 metni PS4'te PS4'ün adıyla, tür bilinmiyorken (nil) "konsol" diye yazılır (#1672).
+    var console: ConsoleKind? = .ps5
 
     var errorDescription: String? {
-        var text = error.errorDescription ?? ""
+        var text = ConsoleKind.label(console, error.errorDescription ?? "")
         if let detail, !detail.isEmpty { text += " (\(detail))" }
         return text + " " + String(format: String(localized: "If this keeps happening, send us this file: %@"), RemotePlayLog.displayPath)
     }
@@ -1014,6 +1017,10 @@ final class AppModel: ObservableObject {
     /// Her yeni bekçide artar: durdurulan bekçinin geç gelen açma sonucu yenisininkiyle karışmaz.
     private var keeperGeneration = 0
     @Published private var sleepActivity: NSObjectProtocol?
+    /// "Ekranı Karart" (#1584): siyah pencere açık mı ve "Tıklayınca ya da bir tuşa basınca açılır" yazısının yeri.
+    @Published private(set) var screenDimmed = false
+    @Published private(set) var dimHintSpot = ScreenDimmer.hintSpots[0]
+    private var dimmer = ScreenDimmer()
     private var pipeline: SubtitlePipeline?
     /// Ek alanları (görev, telefon, bildirim) okuyup çeviren; çeviri sürerken var.
     private var regionWatcher: RegionWatcher?
@@ -1090,6 +1097,10 @@ final class AppModel: ObservableObject {
     /// Penceredeki ek alan çevirileri (yukarıdan aşağı).
     @Published var overlayRegions: [OverlayRegion] = []
     @Published var overlayPhoneItems: [ScreenTranslation.Item] = []
+    /// Yerinde çevrilen öğeler (telefon, harita kartı, ek alanlar) okunan oyun penceresinin üstündeki katmanda çiziliyor
+    /// (#1479; `GameWindowOverlayController` yazar): altyazı penceresi onları göstermez. Pencere küçültülünce ya da ayar
+    /// kapalıyken false; öğeler altyazı penceresinde.
+    @Published var drawsOverGameWindow = false
     /// "Ekranı çevir" çevirileri yerleri ve özgün stilleriyle: yayın penceresi onları kendi yerlerinde çizer ve yığındaki
     /// düz listeyi (`overlayScreenText` satırı) göstermez; saydam pencere listeyi gösterir (oyunun üstünde değil).
     @Published var overlayScreenItems: [ScreenTranslation.Item] = []
@@ -1140,7 +1151,8 @@ final class AppModel: ObservableObject {
         let tvKeySaved = store.load(String.self, for: StoreKey.tvKey) != nil
         let paired = tv != nil && tvKeySaved
         let saved = defaults.data(forKey: StoreKey.settings)
-        let loaded = saved.flatMap { try? JSONDecoder().decode(UserSettings.self, from: $0) } ?? UserSettings()
+        // Çözülemeyen kayıt silinmez, "settings.bozuk" altında saklanır (#1598).
+        let loaded = UserSettings.loadSaved(from: defaults, key: StoreKey.settings) ?? UserSettings()
         // Xbox (Beta): konsol türü, Microsoft jetonu ve seçilen Xbox.
         let platform = defaults.string(forKey: XboxStoreKey.platform).flatMap(ConsolePlatform.init(rawValue:)) ?? .playstation
         self.platform = platform
@@ -1742,8 +1754,10 @@ final class AppModel: ObservableObject {
 
     func discoverConsoles() async -> [ConsoleInfo] { await services.discoverConsoles() }
 
-    /// PS5'e kayıt olur. Her başarısızlık kullanıcıya anlatılır (`AppError` ya da `DetailedError`); sessiz dönüş yok.
-    func register(host: String, pin: String) async throws {
+    /// PS5'e (ya da PS4'e) kayıt olur. Her başarısızlık kullanıcıya anlatılır (`AppError` ya da `DetailedError`); sessiz
+    /// dönüş yok. `target`: aramada bulunan ya da elle seçilen tür (`ConsoleTarget`); nil ("Otomatik") ise adres sorulur,
+    /// yanıt yoksa PS5 ve PS4 ikisi de denenir ve hata iletisi konsolu türsüz anar (#1672).
+    func register(host: String, pin: String, target: Int? = nil) async throws {
         let typed = host.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !typed.isEmpty else { throw AppError.missingConsole }
         // Elle yazılan adres temizlenir ("192.168.1.5:9295", "http://…", virgüllü yazım); adres değilse libchiaki'ye
@@ -1756,9 +1770,9 @@ final class AppModel: ObservableObject {
         guard let accountId else { throw AppError.missingAccount }
         let registered: RegisteredConsole
         do {
-            registered = try await services.register(host: host, accountId: accountId, pin: value)
+            registered = try await services.register(host: host, accountId: accountId, pin: value, target: target)
         } catch let error as Registration.RegistrationError {
-            throw DetailedError(error: AppError(error.kind), detail: error.detail)
+            throw DetailedError(error: AppError(error.kind), detail: error.detail, console: error.console)
         } catch {
             RemotePlayLog.write("PS5 kaydı beklenmedik hatayla bitti (\(host)): \(error)")
             throw DetailedError(error: .registrationFailed, detail: error.localizedDescription)
@@ -3844,6 +3858,33 @@ final class AppModel: ObservableObject {
         applyHotkeys()
         FreeAreaPanel.close()
         overlayHide()
+        wakeScreen(.translationStopped)
+    }
+
+    // MARK: Ekranı karart (#1584)
+
+    /// "Ekranı Karart": CouchSubs'ın bulunduğu ekranı siyah bir pencere örter (`ScreenDimWindowController`); altyazı penceresi
+    /// onun üstünde kalır. Çeviri, TV'ye gönderim ve ses aynen sürer; Mac'in uyuması çeviri sürerken zaten engellenir.
+    /// Donanım parlaklığı değişmez. Tıklayınca ya da bir tuşa basınca, çeviri durunca açılır.
+    func dimScreen() {
+        guard dimmer.dim(brightness: nil, translating: isRunning) else { return }
+        dimHintSpot = dimmer.hintSpot
+        screenDimmed = true
+        SubtitleLog.write(ScreenDimmer.dimmedLine(automatic: false))
+    }
+
+    func wakeScreen(_ reason: ScreenDimmer.WakeReason) {
+        guard let wake = dimmer.wake(reason) else { return }
+        screenDimmed = false
+        SubtitleLog.write(wake.logLine)
+    }
+
+    /// "Çeviri Başlayınca Ekranı Karart": görüntü ilk geldiğinde (oturumda bir kez) ekran kendiliğinden kararır.
+    private func autoDimIfWanted() {
+        guard isRunning, dimmer.streamingStarted(autoDim: settings.dimScreenOnStart, brightness: nil) else { return }
+        dimHintSpot = dimmer.hintSpot
+        screenDimmed = true
+        SubtitleLog.write(ScreenDimmer.dimmedLine(automatic: true))
     }
 
     /// Gösterilen satır kullanım verisinin oturum sayımına girer; paketten geldiyse paketi oturumda bir kez bildirilir.
@@ -3886,7 +3927,9 @@ final class AppModel: ObservableObject {
                 }
             }
         }
+        let wasStreaming = sessionState == .streaming
         sessionState = state
+        if state == .streaming, !wasStreaming { autoDimIfWanted() }
         reconnectOffer.update(live: state == .streaming)
         subtitleOffTip.connectionChanged(streaming: state == .streaming)
         updateSubtitleOffTip()
@@ -3902,7 +3945,8 @@ final class AppModel: ObservableObject {
         }
         // PS5'e uzun süre ulaşılamıyor: TV'de de kısa not (bu duruma girerken bir kez; Windows, iPhone, Android ile aynı).
         if state == .disconnected(.unreachable), !wasUnreachable {
-            server.sendSubtitle(String(localized: "Can't reach the PS5. It will reconnect on its own when the PS5 is back on the network."), durationMs: Self.unreachableNoteMs)
+            server.sendSubtitle((console?.kind ?? .ps5).named(String(localized: "Can't reach the PS5. It will reconnect on its own when the PS5 is back on the network.")),
+                                durationMs: Self.unreachableNoteMs)
         }
     }
 
@@ -3916,7 +3960,15 @@ final class AppModel: ObservableObject {
         if queue.rescuer == nil, let executable = Bundle.main.executableURL {
             let rescuer = OcrHelperRescuer(executable: executable)
             rescuer.onLog = { SubtitleLog.write($0) }
-            queue.rescuer = rescuer
+            // Ayrı süreçteki yardımcı art arda takılırsa sistemin Canlı Metin hizmeti denenir; ikisi de takılırsa yedek yarım
+            // dakika sonra yeniden denenir (#1667, iPhone ile aynı zincir).
+            let liveText = LiveTextRescuer { ms in
+                SubtitleLog.write("yedek okuyucu okudu: \(ms) ms (sistemin Canlı Metin hizmeti, satır yerleri yok); altyazı yedekten sürüyor")
+            }
+            let chain = ChainedRescuer([(name: "ayrı süreç", rescuer: rescuer),
+                                        (name: "sistemin Canlı Metin hizmeti, uygulama dışında", rescuer: liveText)])
+            chain.onSwitch = { _, name in SubtitleLog.write("yedek okuyucu art arda takıldı; sıradaki yedeğe geçildi: \(name)") }
+            queue.rescuer = chain
         }
         queue.onEvent = { [weak self] event in
             switch event {
@@ -3925,7 +3977,7 @@ final class AppModel: ObservableObject {
             case .recovered(let ms):
                 SubtitleLog.write("okuma düzeldi: takılan okuma \(ms) ms sonra bitti; asıl okuyucuya dönüldü")
             case .rescueFailed(let stall, let failures):
-                SubtitleLog.write("yedek okuyucu da takıldı (\(failures). kez): \(stall.logText); yeniden kuruluyor")
+                SubtitleLog.write("yedek okuyucu da takıldı (\(failures). kez): \(stall.logText); takılan istek iptal edildi; \(failures >= ReadQueue.defaultMaxRescueFailures ? "yedek \(ReadQueue.defaultRescueRetryMs / 1000) sn sonra yeniden denenecek" : "yedek yeniden açılıyor")")
             case .degraded(let stalls):
                 SubtitleLog.write("okuma \(stalls) kez takıldı; \(queue.fastLevelHoldMs / 1000) sn hızlı düzeyde okunacak (Neural Engine yolu bırakıldı), sonra isabetli düzey yeniden denenecek")
             case .restored(let ms):
@@ -4007,8 +4059,10 @@ final class AppModel: ObservableObject {
         if settings.frameSource == .remotePlayWindow {
             return Self.windowStatusText(sessionState, running: isRunning, installed: !remotePlayMissing)
         }
-        return Self.statusText(sessionState, running: isRunning, pairedName: console.map { $0.name.isEmpty ? "PS5" : $0.name },
-                               connectingHint: connectingHint)
+        // PS4 kayıtlıyken metinler "PS5" demez (#1648; iPhone, Windows, Android ile aynı).
+        let kind = console?.kind ?? .ps5
+        return kind.named(Self.statusText(sessionState, running: isRunning, pairedName: console.map { $0.name.isEmpty ? kind.displayName : $0.name },
+                                          connectingHint: connectingHint))
     }
 
     /// Bağlanma 30 sn'yi geçerse nedeni saniyede bir oturumun son adımından hesaplanır (iPhone, Windows, Android aynı).

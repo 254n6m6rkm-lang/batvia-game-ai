@@ -61,133 +61,26 @@ struct SettingsScreen: View {
 /// talimat ve Gemini'de ücretli anahtar seçimi (Mac ile aynı).
 struct EngineTile: View {
     @EnvironmentObject private var model: PhoneModel
-    @Environment(\.openURL) private var openURL
-    @State private var key = ""
-    @State private var checking = false
-    @State private var keyResult: String?
-
-    /// Segmentteki seçim: Ücretsiz, DeepL, Gemini, Diğer (OpenAI, Claude, DeepSeek, yerel model).
-    private enum Choice: Hashable { case free, deepL, gemini, other }
-    private static let choices: KeyValuePairs<Choice, LocalizedStringKey> = [.free: "Free", .deepL: "DeepL", .gemini: "Gemini", .other: "Other"]
-
     var body: some View {
         Tile(spacing: Mobile.Space.unit) {
-            SettingUnit(title: "Translation Engine", hint: "The free engine works without a key; Gemini and DeepL translate better with your own key.") {
-                VStack(alignment: .leading, spacing: Mobile.Space.gap) {
-                    SegmentedTabs(options: Self.choices,
-                                  selection: Binding(get: { choice }, set: { setChoice($0) }))
-                    if choice == .other {
-                        Text("Other Engine").font(Mobile.TypeScale.headline)
-                        // Yerel model: aynı ağdaki bilgisayarda çalışan Ollama, LM Studio ya da başka OpenAI uyumlu sunucu
-                        // (Mac ve Windows'taki "Yerel model (Ollama, LM Studio)" motoru; Android ile aynı).
-                        SegmentedTabs(options: [TranslationEngine.openAI: "OpenAI", .claude: "Claude", .deepSeek: "DeepSeek", .local: "Local model"],
-                                      selection: Binding(get: { [.claude, .deepSeek, .local].contains(model.settings.translationEngine) ? model.settings.translationEngine : .openAI },
-                                                         set: { keyResult = nil; key = ""; model.settings.translationEngine = $0 }))
-                    }
-                }
+            SettingUnit(title: "Translation Engine", hint: "Ücretsiz çeviri cihazda çalışır. Batvia AI kendi çeviri sunucumuza bağlanır.") {
+                SegmentedTabs(options: [TranslationEngine.free: "Free", .local: "Batvia AI"],
+                              selection: Binding(get: { model.settings.translationEngine == .local ? .local : .free },
+                                                 set: { model.settings.translationEngine = $0 }))
             }
-            let engine = model.settings.translationEngine
-            if engine == .openAI || engine == .claude || engine == .deepSeek {
-                Text("OpenAI, Claude or DeepSeek with your own key.").dsMuted()
-            }
-            Text("In games with a ready pack this engine only translates the missing lines.").dsMuted()
-            if engine != .free, model.settings.sourceLanguage != "en" {
-                Text("Online engines only translate English games. Other game languages use the free translation.").dsMuted()
-            }
-            // Ücretsiz çeviri zayıf kalıyor; ücretsiz Gemini anahtarı en kolay iyileştirme (Mac ile aynı öneri).
-            if engine == .free {
-                Text("For better translation, get a free Gemini key.").font(Mobile.TypeScale.body).fixedSize(horizontal: false, vertical: true)
-                Button("Get a Free Key") {
-                    setChoice(.gemini)
-                    openURL(AIProvider.gemini.keyPage)
-                }
-                .buttonStyle(DSButtonStyle(kind: .secondary))
-            }
-            // Model seçimi üç hizmette de var (Mac ve Windows ile aynı liste ve varsayılanlar).
-            if let provider = engine.aiProvider, provider != .local { AIModelChoice(provider: provider) }
-            if engine == .local { PhoneLocalAISection() }
-            if engine != .free, engine != .local {
-                VStack(alignment: .leading, spacing: Mobile.Space.inline) {
-                    Text(String(format: String(localized: "%@ key"), engine.displayName)).font(Mobile.TypeScale.headline)
-                    if model.hasKey(engine) {
-                        DSFieldChrome {
-                            Label(String(localized: "saved"), systemImage: "checkmark")
-                                .foregroundStyle(Mobile.Palette.successText)
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                        } trailing: {
-                            DSFieldIconButton(symbol: "xmark.circle.fill", label: "Remove key") { model.removeKey(engine) }
-                        }
-                    } else {
-                        DSFieldChrome {
-                            SecureField(String(format: String(localized: "%@ key"), engine.displayName), text: $key)
-                                .textInputAutocapitalization(.never)
-                                .autocorrectionDisabled()
-                        } trailing: {
-                            Button(checking ? LocalizedStringKey("Testing…") : LocalizedStringKey("Save")) { Task { await save(engine) } }
-                                .font(Mobile.TypeScale.headline)
-                                .foregroundStyle(Mobile.Palette.accentText)
-                                .padding(.horizontal, Mobile.Space.gap)
-                                .frame(minHeight: Mobile.Control.icon)
-                                .disabled(checking || key.isEmpty)
-                        }
-                    }
-                    if checking { ProgressView().tint(Mobile.Palette.accentText) }
-                    if let keyResult { InfoBox(text: keyResult) }
-                    // Mac ve Windows'taki kullanım satırı (#625): kayıtlı DeepL anahtarının bu ayki karakter kullanımı.
-                    if engine == .deepL, model.hasKey(.deepL) { DeepLUsageRow() }
-                }
-            }
-            // Ek talimat ve ücretli Gemini anahtarı Uygulama › Gelişmiş'te (seçili motor yapay zekâysa).
-        }
-    }
-
-    private var choice: Choice {
-        switch model.settings.translationEngine {
-        case .free: .free
-        case .deepL: .deepL
-        case .gemini: .gemini
-        case .openAI, .claude, .deepSeek, .local: .other
-        }
-    }
-
-    private func setChoice(_ choice: Choice) {
-        keyResult = nil
-        key = ""
-        switch choice {
-        case .free: model.settings.translationEngine = .free
-        case .deepL: model.settings.translationEngine = .deepL
-        case .gemini: model.settings.translationEngine = .gemini
-        case .other:
-            let current = model.settings.translationEngine
-            model.settings.translationEngine = current == .claude || current == .deepSeek || current == .local ? current : .openAI
-        }
-    }
-
-    private func save(_ engine: TranslationEngine) async {
-        checking = true
-        keyResult = nil
-        switch await model.saveKey(key, for: engine) {
-        case .saved:
-            keyResult = nil
-            key = ""
-        case .rejected:
-            // DeepL'de neden ayrı yazılır (geçersiz anahtar, geçersiz karakter, sunucu hatası, ağ yok); Mac ile aynı metinler.
-            if engine == .deepL, let check = model.lastDeepLCheck {
-                keyResult = DeepLUsageText.describe(check, quotaUsedUp: String(localized: "This month's DeepL limit is used up. Until it renews, the free translation on this phone translates."))
-            } else if let failure = model.lastAIFailure {
-                // Yapay zekâ anahtarında da neden yazılır (geçersiz anahtar ya da hizmete ulaşılamadı); Mac ile aynı metinler.
-                keyResult = OnlineIssueText.describe(OnlineKeyState(failure), engine: engine, server: model.settings.localAIServer,
-                                                     keychainFailure: String(localized: "The API key could not be saved to this iPhone's keychain."))
+            if model.settings.translationEngine == .local {
+                PhoneLocalAISection()
             } else {
-                keyResult = String(localized: "The key did not work. Check it and try again.")
+                Text("İngilizce ve Türkçe dil paketlerini indirerek anahtarsız çeviri yapabilirsiniz.").dsMuted()
             }
-        case .notStored:
-            keyResult = String(localized: "The API key could not be saved to this iPhone's keychain.")
         }
-        checking = false
+        .onAppear {
+            if model.settings.translationEngine != .free && model.settings.translationEngine != .local {
+                model.settings.translationEngine = .free
+            }
+        }
     }
 }
-
 /// Ayarlar › Cihazlar › Yayın (OBS): adres görünür, kutunun içinden kopyalanır; telefonda ayrıca paylaşılır. Erişim
 /// anahtarını yenileme Uygulama › Gelişmiş'te.
 struct OBSTile: View {

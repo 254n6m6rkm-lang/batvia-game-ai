@@ -519,6 +519,10 @@ class AppSettings(context: Context) : AreaStore {
     val screenTextChoice: ScreenTextChoice get() = SettingsChoices.screenText(choiceFields)
     fun setScreenTextChoice(choice: ScreenTextChoice) = applyChoiceFields(SettingsChoices.withScreenText(choiceFields, choice))
 
+    /** Görev ve ipuçlarının alt anahtarı "Tuş ipuçlarını da çevir" (#1662; screenTextHelp). */
+    val translatesButtonPrompts: Boolean get() = SettingsChoices.buttonPrompts(choiceFields)
+    fun setTranslatesButtonPrompts(on: Boolean) = applyChoiceFields(SettingsChoices.withButtonPrompts(choiceFields, on))
+
     /** GTA 6 telefonu: Kapalı · Yanda panel · Balonların üstünde. */
     val gamePhoneChoice: GamePhoneChoice get() = SettingsChoices.gamePhone(choiceFields)
     fun setGamePhoneChoice(choice: GamePhoneChoice) = applyChoiceFields(SettingsChoices.withGamePhone(choiceFields, choice))
@@ -565,6 +569,14 @@ class AppSettings(context: Context) : AreaStore {
         get() = enumOr(prefs.getString("tvBackgroundShape", null), com.couchsubs.mobile.core.SubtitleBackgroundShape.FIT)
         set(value) = prefs.edit().putString("tvBackgroundShape", value.name).apply()
 
+    /**
+     * Altyazı kutusunun köşesi (Ayarlar › Altyazı › Görünüm › Köşe, #1613). Eski kayıtta anahtar yoktur ve tanınmayan değer
+     * de yuvarlak sayılır: güncellemeden sonra görünüm değişmez.
+     */
+    var corners: com.couchsubs.mobile.core.SubtitleCorners
+        get() = com.couchsubs.mobile.core.SubtitleCorners.stored(prefs.getString("corners", null))
+        set(value) = prefs.edit().putString("corners", value.name).apply()
+
     /** Hızlı konuşmada önceki satırları üstte tut: varsayılan açık (Windows, Mac ve iPhone ile aynı). */
     var stackPrevious: Boolean
         get() = prefs.getBoolean("stackPrevious", true)
@@ -603,7 +615,7 @@ class AppSettings(context: Context) : AreaStore {
      */
     val style: SubtitleStyle
         get() = SubtitleStyle(fontSize = fontSize, placement = tvPlacement,
-            bottomPercent = tvBottomPercent, background = tvBackground, backgroundShape = tvBackgroundShape, bold = bold, textColor = textColor,
+            bottomPercent = tvBottomPercent, background = tvBackground, backgroundShape = tvBackgroundShape, corners = corners, bold = bold, textColor = textColor,
             stackPrevious = stackPrevious, displayMode = tvDisplayMode, backgroundColor = backgroundColor, textHex = textHex,
             nameColorMode = nameColorMode, nameHex = nameHex, characterColors = characterColors, nameOnly = nameOnly, hdmiInput = hdmiInput)
 
@@ -679,6 +691,10 @@ class AppSettings(context: Context) : AreaStore {
     var transitionAnimations: Boolean
         get() = prefs.getBoolean("transitionAnimations", true)
         set(value) = prefs.edit().putBoolean("transitionAnimations", value).apply()
+    /** Ayarlar › Uygulama › Ekran: "Çeviri Başlayınca Ekranı Karart" (#1584). Varsayılan kapalı (Mac/iPhone dimScreenOnStart). */
+    var dimScreenOnStart: Boolean
+        get() = prefs.getBoolean("dimScreenOnStart", false)
+        set(value) = prefs.edit().putBoolean("dimScreenOnStart", value).apply()
 
     /** Ayarlar › Temel › Görünüm: açık, koyu ya da sisteme uy. Varsayılan koyu (Mac/iPhone appearance). */
     var appearance: AppAppearance
@@ -810,7 +826,7 @@ class AppSettings(context: Context) : AreaStore {
 
         /** Görünüm ayarlarının kayıt adları: biri değişince TV'ye yeni görünüm gider. */
         val STYLE_KEYS = setOf("subtitleScale", "fontSize", "textColor", "textHex", "tvFontSize", "tvBackground", "backgroundColor",
-            "tvBackgroundShape", "bold", "stackPrevious", "tvDisplayMode", "tvPlacement", "tvBottomPercent", "nameColorMode", "nameHex",
+            "tvBackgroundShape", "corners", "bold", "stackPrevious", "tvDisplayMode", "tvPlacement", "tvBottomPercent", "nameColorMode", "nameHex",
             "characterColors", "nameOnly", "hdmiInput", "speakerColors")
 
         /** Oyunun dili seçenekleri (Mac/iPhone LanguageCard ile aynı sıra). */

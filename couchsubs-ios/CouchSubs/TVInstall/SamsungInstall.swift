@@ -160,7 +160,7 @@ enum SamsungDiagnostics {
     /// Mac, Windows ve Android'deki denetimle aynı.
     static func isForeign(_ listing: String) -> Bool {
         guard let title = installedTitle(listing) else { return false }
-        return title.caseInsensitiveCompare("CouchSubs") != .orderedSame
+        return title.caseInsensitiveCompare("Batvia Game AI") != .orderedSame
     }
 
     /// `vd_applist`'te CouchSubs kimliğini (app_tizen_id/app_id) taşıyan ve sürümü olan ilk blok.
@@ -599,8 +599,8 @@ enum SamsungLogin {
 
 /// CouchSubs'ın Samsung TV uygulamasını geliştirici modu açık TV'ye bu telefondan kurar. Çağrılar bloklar.
 final class SamsungInstaller {
-    static let appId = "CouchSubsT.CouchSubs"
-    static let packageId = "CouchSubsT"
+    static let appId = AppIdentity.samsungAppId
+    static let packageId = "BatviaGame"
     static let minimumTizen = "2.4"
     static let deviceProfileUpTo = "4.0"
 

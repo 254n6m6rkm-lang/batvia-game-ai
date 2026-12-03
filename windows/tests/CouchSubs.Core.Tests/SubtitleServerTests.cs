@@ -178,6 +178,14 @@ public class SubtitleServerTests
             SubtitleServer.TvClosedLine("yazma hatası", "", -1, null));
     }
 
+    /// TV akışı açılınca adresi ve bağlı TV sayısı günlükte (Mac/iPhone ve Android aynı).
+    [Fact]
+    public void TvOpenedLine()
+    {
+        Assert.Equal("TV bağlandı: 192.168.1.40, bağlı TV 1", SubtitleServer.TvOpenedLine("192.168.1.40", 1));
+        Assert.Equal("TV bağlandı: ?, bağlı TV 2", SubtitleServer.TvOpenedLine("", 2));
+    }
+
     /// Konuşan adını renklendir açıkken adlı satır "speakerNames" alanını taşır (eski "speakers" hiç gitmez: 0.9.79'dan eski
     /// TV uygulamaları onunla bütün satırı boyuyordu); kapalıyken ve adsız satırda alan yoktur.
     [Fact]
@@ -578,6 +586,31 @@ public class SubtitleServerTests
         // Tam genişlik bandı TV'ye gider; eski kayıtta alan yoksa yazı kadar kalır.
         Assert.Contains("\"backgroundShape\":\"band\"", data);
         Assert.Equal(SubtitleBackgroundShape.Fit, System.Text.Json.JsonSerializer.Deserialize<SubtitleStyle>("{\"FontSize\":58}")!.BackgroundShape);
+        // Köşe seçilmediyse yuvarlak gider (#1613).
+        Assert.Contains("\"corners\":\"round\"", data);
+    }
+
+    /// Köşeli kutu (#1613) TV'ye "corners":"square" olarak gider; eski kayıtta alan yoksa yuvarlak; kayıtta adıyla durur.
+    [Fact]
+    public async Task SquareCornersGoToTheTv()
+    {
+        using var server = new SubtitleServer(0);
+        var port = await server.StartAsync();
+        server.SendStyle(new SubtitleStyle(Corners: SubtitleCorners.Square));
+
+        using var response = await Http.GetAsync($"http://127.0.0.1:{port}/events", HttpCompletionOption.ResponseHeadersRead);
+        using var reader = new StreamReader(await response.Content.ReadAsStreamAsync());
+        string? data = null;
+        while (await reader.ReadLineAsync() is { } line)
+            if (line.StartsWith("data:")) { data = line; break; }
+        Assert.Contains("\"corners\":\"square\"", data);
+
+        Assert.Equal(SubtitleCorners.Round, System.Text.Json.JsonSerializer.Deserialize<SubtitleStyle>("{\"FontSize\":58}")!.Corners);
+        var saved = System.Text.Json.JsonSerializer.Serialize(new SubtitleStyle(Corners: SubtitleCorners.Square));
+        Assert.Contains("\"Corners\":\"Square\"", saved);
+        Assert.Equal(SubtitleCorners.Square, System.Text.Json.JsonSerializer.Deserialize<SubtitleStyle>(saved)!.Corners);
+        Assert.Equal(0, new SubtitleStyle(Corners: SubtitleCorners.Square).Corner(10));
+        Assert.Equal(10, new SubtitleStyle().Corner(10));
     }
 
     [Fact]

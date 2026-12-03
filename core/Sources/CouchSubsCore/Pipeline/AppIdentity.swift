@@ -6,7 +6,7 @@ import Foundation
 public enum AppIdentity {
     public static let name = "CouchSubs"
     public static let tvAppId = "com.couchsubs.tv"
-    public static let samsungAppId = "CouchSubsT.CouchSubs"
+    public static let samsungAppId = "BatviaGame.BatviaGame"
     public static let tvGuideURL = URL(string: "https://github.com/yorulmazsinan/couchsubs/blob/main/docs/tv-kurulum.md")!
     public static let sourceURL = URL(string: "https://github.com/yorulmazsinan/couchsubs")!
     public static var version: String { Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0" }

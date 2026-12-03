@@ -19,6 +19,7 @@ import com.couchsubs.mobile.settings.AppAppearance
 import com.couchsubs.mobile.settings.AppSettings
 import com.couchsubs.mobile.tv.TvBrand
 import com.couchsubs.mobile.ui.AdCatalog
+import com.couchsubs.mobile.ui.ScreenDimContent
 import com.couchsubs.mobile.ui.CouchSubsTheme
 import com.couchsubs.mobile.ui.HistoryScreen
 import com.couchsubs.mobile.ui.LocalAdBand
@@ -125,6 +126,11 @@ class PerdeScreenshots {
             ), packLines = 2, shownLines = 3))()
     }
 
+    /** "Ekranı Karart" (#1584): karartılmış ekran (çok soluk "Dokununca açılır" yazısı). */
+    @Test fun karartma() = shoot("karartma", null, ad = false) {
+        ScreenDimContent(com.couchsubs.mobile.core.ScreenDimmer.HINT_SPOTS[0]) {}
+    }
+
     @Test fun ayarlar() = shoot("ayarlar", PhoneTab.SETTINGS) {
         SettingsScreen(onBack = null, actions = SettingsActions())
     }
@@ -185,6 +191,25 @@ class PerdeScreenshots {
     @Test fun tvKurulum() = shoot("tv-kurulum", null, ad = false) { TvInstallScreen(onBack = {}) }
 
     @Test fun karsilama() = shoot("karsilama", null, ad = false) { WelcomeScreen {} }
+
+    /**
+     * Tablet (iPad karşılığı): yatay ve dik geniş pencerede ekranlar ortada sınırlı sütunda (Tokens.Layout), sekme çubuğu
+     * dar. Telefon görüntüleri değişmez.
+     */
+    @Test fun tablet() {
+        val screens: List<Triple<String, PhoneTab?, @Composable () -> Unit>> = listOf(
+            Triple("ana", PhoneTab.HOME, home()),
+            Triple("ayarlar", PhoneTab.SETTINGS, @Composable { SettingsScreen(onBack = null, actions = SettingsActions()) }),
+            Triple("ayarlar-ceviri", PhoneTab.SETTINGS, @Composable { page(SettingsPageId.TRANSLATION) }),
+            Triple("paketler", PhoneTab.SETTINGS, @Composable { PacksScreen(onBack = {}, packInUse = null) }),
+            Triple("tv-kurulum", null, @Composable { TvInstallScreen(onBack = {}) }),
+        )
+        for ((size, qualifiers) in listOf("tablet-yatay" to "tr-sw800dp-w1280dp-h800dp-land-xhdpi", "tablet-dik" to "tr-sw800dp-w800dp-h1280dp-port-xhdpi")) {
+            RuntimeEnvironment.setQualifiers("+$qualifiers")
+            RuntimeEnvironment.setFontScale(1f)
+            for ((name, tab, content) in screens) render(name, size, true, tab, name != "tv-kurulum", content)
+        }
+    }
 
     @Test fun basari() = shoot("basari") {
         home()()

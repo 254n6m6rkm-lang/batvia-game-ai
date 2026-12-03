@@ -66,8 +66,7 @@ public partial class SettingsView : UserControl
         ObsAddress.Text = controller.ObsAddress;
         LegacyTvWarning.Visibility = controller.LegacyTvWarning ? Visibility.Visible : Visibility.Collapsed;
         // Localhost'u kabul etmeyen yayın programları (TikTok LIVE Studio) için aynı adres bilgisayarın ağ adresiyle.
-        if (controller.NetworkObsAddress is { } networkObs) NetworkObsAddress.Text = networkObs;
-        else NetworkObsPanel.Visibility = Visibility.Collapsed;
+        ShowNetworkObs();
         var streamBackground = controller.StreamBackground.ToString();
         StreamBackgroundChoice.SelectedItem = StreamBackgroundChoice.Items.Cast<ComboBoxItem>().First(item => (string)item.Tag == streamBackground);
         ShowArea(0);
@@ -116,6 +115,7 @@ public partial class SettingsView : UserControl
         ShowPacks();
         (settings.Appearance switch { AppAppearance.Light => AppearanceLight, AppAppearance.System => AppearanceSystem, _ => AppearanceDark }).IsChecked = true;
         TransitionAnimations.IsChecked = settings.TransitionAnimations;
+        DimScreenOnStart.IsChecked = settings.DimScreenOnStart;
         ShowAdvancedSwitches();
         ShowChoices();
         ShowClickThrough();
@@ -169,17 +169,21 @@ public partial class SettingsView : UserControl
     /// <summary>Remote Play uygulaması seçimi ve ipuçları yalnız seçili görüntü kaynağına göre görünür.</summary>
     private void ShowFrameSource()
     {
-        // Xbox'ta (#853) seçenekler "Xbox (bu uygulama bağlanır)" ve "OBS projektörü veya oyun penceresi"; PS5'inkiler gizli.
+        // Xbox'ta (#853) seçenekler "Xbox (bu uygulama bağlanır)" ve "Pencere ya da OBS"; PS5'inkiler gizli. Her seçenek ayrı
+        // kart (#1649); "Pencere ya da OBS" kartının açıklaması konsola göre.
         var xbox = controller.IsXbox;
         var settings = controller.Settings;
         var selectedTag = xbox ? (settings.XboxFrameSource == XboxFrameSource.CaptureWindow ? "CaptureWindow" : "Xbox") : settings.FrameSource.ToString();
         XboxSourceItem.Visibility = xbox ? Visibility.Visible : Visibility.Collapsed;
         Ps5SourceItem.Visibility = RemotePlaySourceItem.Visibility = xbox ? Visibility.Collapsed : Visibility.Visible;
+        CaptureSourceItem.Description = Localizer.Current[xbox
+            ? "The Xbox app, play.xbox.com or a capture card in OBS. CouchSubs doesn't connect to the Xbox."
+            : "Any game window, or the OBS projector of a capture card. Only the window you choose is read."];
         var wasLoading = loading;
         loading = true;
-        FrameSourceChoice.SelectedItem = FrameSourceChoice.Items.Cast<ComboBoxItem>().First(item => (string)item.Tag == selectedTag);
+        foreach (var option in FrameSourceChoice.Children.OfType<Controls.OptionCard>())
+            option.IsChecked = (string)option.Tag == selectedTag;
         loading = wasLoading;
-        XboxWindowHint.Visibility = xbox ? Visibility.Visible : Visibility.Collapsed;
         XboxPictureSourceCard.Visibility = xbox && !controller.XboxReadsWindow ? Visibility.Visible : Visibility.Collapsed;
         var window = !xbox && settings.FrameSource == FrameSource.RemotePlayWindow;
         var capture = xbox ? controller.XboxReadsWindow : settings.FrameSource == FrameSource.CaptureWindow;
@@ -187,7 +191,6 @@ public partial class SettingsView : UserControl
         WindowSourceHint.Visibility = window ? Visibility.Visible : Visibility.Collapsed;
         CaptureWindowPanel.Visibility = capture ? Visibility.Visible : Visibility.Collapsed;
         if (capture) RefreshCaptureWindows();
-        Ps5SourceHint.Visibility = xbox || window || capture ? Visibility.Collapsed : Visibility.Visible;
         SonyInstallRow.Visibility = ChiakiInstallRow.Visibility = window ? Visibility.Visible : Visibility.Collapsed;
         var sony = controller.RemotePlayInstalled(RemotePlayApp.Sony);
         var chiaki = controller.RemotePlayInstalled(RemotePlayApp.Chiaki);
@@ -286,9 +289,9 @@ public partial class SettingsView : UserControl
         Leave();
     }
 
-    private void OnFrameSource(object sender, SelectionChangedEventArgs e)
+    private void OnFrameSource(object sender, RoutedEventArgs e)
     {
-        if (loading || FrameSourceChoice.SelectedItem is not ComboBoxItem { Tag: string tag }) return;
+        if (loading || sender is not Controls.OptionCard { Tag: string tag }) return;
         if (controller.IsXbox)
             Update(s => s with { XboxFrameSource = tag == "CaptureWindow" ? XboxFrameSource.CaptureWindow : XboxFrameSource.Xbox });
         else
@@ -395,7 +398,7 @@ public partial class SettingsView : UserControl
         if (e.PropertyName is nameof(AppController.ObsAddress) or nameof(AppController.NetworkObsAddress) or nameof(AppController.LegacyTvWarning))
         {
             ObsAddress.Text = controller.ObsAddress;
-            NetworkObsAddress.Text = controller.NetworkObsAddress ?? "";
+            ShowNetworkObs();
             LegacyTvWarning.Visibility = controller.LegacyTvWarning ? Visibility.Visible : Visibility.Collapsed;
         }
         if (e.PropertyName is nameof(AppController.Settings) or nameof(AppController.ShowsOnTv) or nameof(AppController.ShowsOnComputer))
@@ -702,13 +705,26 @@ public partial class SettingsView : UserControl
         Update(s => s with { OverlayClickThrough = ClickThrough.IsChecked == true });
     }
 
+    /// <summary>Altyazı Penceresi › Yerinde çevirileri oyun penceresinin üstünde göster (#1479).</summary>
+    private void OnInPlaceOverGame(object sender, RoutedEventArgs e)
+    {
+        if (loading) return;
+        Update(s => s with { InPlaceOverGameWindow = InPlaceOverGame.IsChecked == true });
+    }
+
     private void ShowClickThrough()
     {
         var settings = controller.Settings;
         var was = loading;
         loading = true;
         ClickThrough.IsChecked = settings.OverlayClickThrough;
+        InPlaceOverGame.IsChecked = settings.InPlaceOverGameWindow;
         loading = was;
+        // Seçenek yalnız görüntü bir pencereden okunurken anlamlı (chiaki-ng, PS Remote Play, seçilen pencere).
+        var readsWindow = controller.IsXbox ? controller.XboxReadsWindow
+            : settings.FrameSource is FrameSource.CaptureWindow or FrameSource.RemotePlayWindow;
+        InPlaceOverGame.Visibility = readsWindow ? Visibility.Visible : Visibility.Collapsed;
+        ClickThrough.Divider = readsWindow;
         ClickThrough.Description = HotkeyText.Sentence(settings, HotkeyAction.ClickThrough,
             "When on, clicks go through to the window below. Press %@ to turn it off.");
         MoveWindowButton.IsEnabled = !controller.OverlayAdjusting;
@@ -991,6 +1007,14 @@ public partial class SettingsView : UserControl
         Update(s => s.WithScreenTextChoice(choice));
     }
 
+    /// <summary>Görev ve İpuçları › "Tuş ipuçlarını da çevir" (#1662; ScreenTextHelp).</summary>
+    private void OnButtonPrompts(object sender, RoutedEventArgs e)
+    {
+        if (loading) return;
+        var on = ButtonPromptsSwitch.IsChecked == true;
+        Update(s => s.WithButtonPrompts(on));
+    }
+
     /// <summary>GTA 6 telefonu: Kapalı · Yanda Panel · Balonların Üstünde.</summary>
     private void OnGamePhoneChoice(object sender, RoutedEventArgs e)
     {
@@ -1035,6 +1059,8 @@ public partial class SettingsView : UserControl
             ScreenTextChoice.All => "Menus and every other text on the screen are translated too.",
             _ => "Your earlier choice of text types is kept. Pick one above to change it.",
         }];
+        ButtonPromptsSwitch.Visibility = screen == ScreenTextChoice.MissionAndHelp ? Visibility.Visible : Visibility.Collapsed;
+        ButtonPromptsSwitch.IsChecked = settings.TranslatesButtonPrompts();
         ShowAutoScreenFullHint(settings);
 
         var phone = settings.GamePhoneChoiceOf();
@@ -1523,6 +1549,18 @@ public partial class SettingsView : UserControl
     /// Okuma alanı ve ek alanlar aynı çerçeve düzenleyicisini kullanır: Okuma'da kart yalnız altyazı alanını gösterir, Okuma ›
     /// Ek Alanlar'da aynı kart alan sekmeleri ve "Ek alan ekle" ile oraya taşınır.
     /// </summary>
+    /// <summary>
+    /// Yayın kartının "Diğer Adres" birimi (başka bilgisayardaki OBS ya da localhost'u kabul etmeyen program, örn.
+    /// TikTok LIVE Studio): ağ adresi bilinmiyorsa birim gizlenir, yerine localhost yerine ağ adresini kullanma notu çıkar.
+    /// </summary>
+    private void ShowNetworkObs()
+    {
+        var network = controller.NetworkObsAddress;
+        NetworkObsAddress.Text = network ?? "";
+        NetworkObsPanel.Visibility = network is null ? Visibility.Collapsed : Visibility.Visible;
+        NoNetworkObsHint.Visibility = network is null ? Visibility.Visible : Visibility.Collapsed;
+    }
+
     private void PlaceAreaCard()
     {
         var extras = CurrentPage == SettingsDestination.ExtraAreas;
@@ -1625,6 +1663,13 @@ public partial class SettingsView : UserControl
         PaceHint.Text = Localizer.Current[match.Tag is null
             ? "The wait times were changed by hand in Advanced. Pick one above to use a ready setting."
             : match.Hint];
+    }
+
+    private void OnDimScreenOnStart(object sender, RoutedEventArgs e)
+    {
+        if (loading) return;
+        var on = DimScreenOnStart.IsChecked == true;
+        Update(s => s with { DimScreenOnStart = on });
     }
 
     private void OnTransitionAnimations(object sender, RoutedEventArgs e)

@@ -196,9 +196,11 @@ internal sealed class FakeServices : IAppServices
     public Task<byte[]> AccountIdFromRedirectAsync(Uri redirect) =>
         LoginError is not null ? Task.FromException<byte[]>(LoginError) : Task.FromResult(Enumerable.Repeat((byte)1, 8).ToArray());
     public uint? RegisteredPin { get; private set; }
-    public Task<RegisteredConsole> RegisterAsync(string host, byte[] accountId, uint pin)
+    public int? RegisteredTarget { get; private set; }
+    public Task<RegisteredConsole> RegisterAsync(string host, byte[] accountId, uint pin, int? target = null)
     {
         RegisteredPin = pin;
+        RegisteredTarget = target;
         if (RegisterError is not null) throw RegisterError;
         Registered = new RegisteredConsole(host, "PS5-789", Enumerable.Repeat((byte)0x31, 16).ToArray(), Enumerable.Repeat((byte)2, 16).ToArray());
         return Task.FromResult(Registered);
@@ -1764,6 +1766,37 @@ public class AppControllerRunTests
         var moved = controller.Console!.WithHost("192.168.1.77");
         services.Streams[0].EmitMoved(moved);
         Assert.Equal("192.168.1.77", controller.Console!.Host);
+        controller.Dispose();
+    }
+
+    /// <summary>"Ekranı Karart" (#1584): yalnız çeviri sürerken kararır, çeviri durunca açılır; "Çeviri Başlayınca Ekranı
+    /// Karart" açıksa görüntü ilk geldiğinde bir kez kendiliğinden kararır, kullanıcı açtıysa yeniden bağlanmada kararmaz.</summary>
+    [Fact]
+    public async Task ScreenDimsOnlyWhileTranslatingAndWakesWhenTranslationStops()
+    {
+        var (controller, services, _) = Ready();
+        controller.DimScreen();
+        Assert.False(controller.ScreenDimmed);
+        await controller.StartAsync();
+        controller.DimScreen();
+        Assert.True(controller.ScreenDimmed);
+        controller.WakeScreen(ScreenDimmer.WakeReason.Touch);
+        Assert.False(controller.ScreenDimmed);
+        controller.DimScreen();
+        controller.Stop();
+        Assert.False(controller.ScreenDimmed);
+
+        controller.Settings = controller.Settings with { DimScreenOnStart = true };
+        await controller.StartAsync();
+        var stream = services.Streams[^1];
+        Assert.False(controller.ScreenDimmed);
+        stream.Emit(SessionState.Streaming);
+        Assert.True(controller.ScreenDimmed);
+        controller.WakeScreen(ScreenDimmer.WakeReason.Touch);
+        stream.Emit(SessionState.Disconnected(DisconnectKind.Network));
+        stream.Emit(SessionState.Streaming);
+        Assert.False(controller.ScreenDimmed);
+        controller.Stop();
         controller.Dispose();
     }
 

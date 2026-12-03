@@ -113,3 +113,13 @@ altında.
 "Hey!" (seslenme), "Got it." "Anladım." değil "Tamamdır." (eşyayı almak da olabilir), konuşmacı adı bozuk iki satır
 ("Lucia! Hey!", "Jason Hey.") düzeltildi. Anahtarlar değişmedi; kanıt (`auto/evidence/gta-6.bin`) yeniden yüklendi.
 v11 ve eski `index.json` yerelde yedekte.
+
+2 Aralık 2026: `gta-6` v13 yayınlandı (#1606): duş sahnesinin tuş eylemleri diyalog gibi çevrilmişti, "Scrub" "Ezik..."
+değil "Ovala", "Move Hands" "Elleri Hareket Ettir" değil "Ellerini oynat", "Leave and Dress" "ÇIK VE GİYİN." değil
+"Çık ve giyin"; "Welcome back." "Hoş geldiniz." değil "Hoş geldin." (Jason Lucia'ya). Anahtarlar değişmedi; kanıt
+yeniden yüklendi. v12 ve eski `index.json` yerelde yedekte.
+
+3 Aralık 2026: `gta-6` v14 yayınlandı (#1606): tuş ipucu "Locals" "Lanet olsun." değil "Bölge sakinleri", ad başlığı
+"Local" "Mahallede kal!" değil "Bölge sakini", "ATM" "Hmm." değil "ATM"; Jason'ın "Yeah, let me just figure out where.
+I'll text you." satırı "Tamam, önce neresi olacağına bir bakayım. Sana mesaj atarım." Anahtarlar değişmedi; kanıt
+yeniden yüklendi. v13 ve eski `index.json` yerelde yedekte.

@@ -33,6 +33,16 @@ public enum SubtitleBackgroundShape
     Band,
 }
 
+/// <summary>Altyazı kutusunun köşeleri (Ayarlar › Altyazı › Görünüm › Köşe; #1613).</summary>
+[JsonConverter(typeof(JsonStringEnumConverter<SubtitleCorners>))]
+public enum SubtitleCorners
+{
+    /// <summary>Yuvarlak köşeli kutu (varsayılan; alanı olmayan eski ayarlar da böyle okunur).</summary>
+    Round,
+    /// <summary>Köşeli: oyunun kendi altyazı zemini gibi düz, sivri köşeli dikdörtgen.</summary>
+    Square,
+}
+
 /// <summary>TV'de altyazının görünümü. Eski sürümün kaydettiği ayarlarda olmayan alanlar varsayılanla dolar.</summary>
 /// <param name="FontSize">36 (küçük), 46 (orta), 58 (büyük), 72 (çok büyük)</param>
 /// <param name="BottomPercent">Sabit yerleşimde altyazının ekranın altından uzaklığı, yüzde.</param>
@@ -49,6 +59,7 @@ public enum SubtitleBackgroundShape
 /// <param name="CharacterColors">"Karaktere Göre"de seçilen renkler (küçük harfli ad → "#RRGGBB").</param>
 /// <param name="NameOnly">Konuşan rengi yalnız adı boyar (yeni arayüz). TV'ye <c>nameOnly</c>.</param>
 /// <param name="HdmiInput">Kurulumda seçilen TV girişi (1–4); yoksa null. TV'ye <c>hdmiInput</c>.</param>
+/// <param name="Corners">Kutunun köşeleri. TV'ye <c>corners</c> ("round"/"square"); eski TV uygulamaları tanımaz, yuvarlak çizer.</param>
 public sealed record SubtitleStyle(
     int FontSize = 46,
     int BottomPercent = 7,
@@ -65,9 +76,13 @@ public sealed record SubtitleStyle(
     string? NameHex = null,
     IReadOnlyDictionary<string, string>? CharacterColors = null,
     bool NameOnly = false,
-    int? HdmiInput = null)
+    int? HdmiInput = null,
+    SubtitleCorners Corners = SubtitleCorners.Round)
 {
     public const string DefaultBackgroundColor = "#101014";
+
+    /// <summary>Köşeli kutu seçiliyse 0, değilse verilen yuvarlak köşe yarıçapı (bizim çizdiğimiz kutular için).</summary>
+    public double Corner(double round) => Corners == SubtitleCorners.Square ? 0 : round;
 
     /// <summary>Geçerli "#RRGGBB" ise büyük harfle; değilse null (Mac SubtitleStyle.hex ile aynı).</summary>
     public static string? Hex(string? value) =>
@@ -203,6 +218,9 @@ public sealed class SubtitleServer(int port = 8787, TimeSpan? pingInterval = nul
         public long OpenedAt { get; } = Environment.TickCount64;
         public long? AckAt { get; set; }
     }
+
+    /// <summary>TV akışı açıldı: günlük satırı (Mac/iPhone ve Android ile aynı metin).</summary>
+    public static string TvOpenedLine(string host, int tvCount) => $"TV bağlandı: {(host.Length == 0 ? "?" : host)}, bağlı TV {tvCount}";
 
     /// <summary>
     /// TV akışı bizim dışımızda (TV kapattı, okuma/yazma hatası) kapandı: günlük satırı. Beta-106/107'de "bağlantı birkaç
@@ -931,8 +949,9 @@ public sealed class SubtitleServer(int port = 8787, TimeSpan? pingInterval = nul
     internal static SortedDictionary<string, object> RowJson(ScreenPhoneCard.ListRow row)
     {
         var json = new SortedDictionary<string, object> { ["name"] = row.Name, ["preview"] = row.Preview };
-        if (row.Avatar is { } avatar) json["avatar"] = avatar;
-        if (row.Badge is { } badge) json["badge"] = badge;
+        // Yalnız eksiksiz PNG (#1654): boş, kesik ya da bozuk resim TV'de bozuk resim simgesi olarak görünüyordu.
+        if (row.Avatar is { } avatar && ButtonIcons.IsPngDataUri(avatar)) json["avatar"] = avatar;
+        if (row.Badge is { } badge && ButtonIcons.IsPngDataUri(badge)) json["badge"] = badge;
         if (row.Selected is { } selected && IsRgb(selected)) json["selected"] = selected;
         if (row.Widget) json["widget"] = true;
         return json;
@@ -1188,6 +1207,8 @@ public sealed class SubtitleServer(int port = 8787, TimeSpan? pingInterval = nul
             count = TvCount();
         }
         await Write(client, head.ToString());
+        // TV akışı açıldı: kopma satırıyla birlikte bağlantının ne zaman kurulduğu görünsün (dört platform aynı).
+        if (!client.Viewer) SubtitleLog.Write(TvOpenedLine(client.Host, count));
         ClientsChanged?.Invoke(count);
         await WatchForClose(client);
     }
@@ -1343,6 +1364,7 @@ public sealed class SubtitleServer(int port = 8787, TimeSpan? pingInterval = nul
             ["nameOnly"] = style.NameOnly,
             ["wholeLine"] = style.NameColorMode == NameColorMode.Line,
             ["backgroundShape"] = style.BackgroundShape.ToString().ToLowerInvariant(),
+            ["corners"] = style.Corners.ToString().ToLowerInvariant(),
             ["bold"] = style.Bold,
             ["bottomPercent"] = style.BottomPercent,
             ["displayMode"] = style.DisplayMode switch

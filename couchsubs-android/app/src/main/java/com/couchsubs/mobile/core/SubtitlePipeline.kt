@@ -199,6 +199,10 @@ class SubtitlePipeline(
     private val stabilizer = SubtitleStabilizer(clock = now)
     /** Konuşma değişirken sabit duran görev/HUD satırları (GTA 6). */
     private val stickyRows = StickyRows()
+    /** Tuş ipucu sayılmış yazılar; simgesiz okunuşları da çevrilmez (#1576). Hat sıfırlanınca unutulmaz. */
+    private val learnedPrompts = LearnedPrompts()
+    /** Günlüğe son yazılan, hatırlanan ipucu diye atılan satır (her karede yinelenmesin). */
+    private var loggedLearnedPrompt = ""
     /** Kamerayla kayan yazı (plaka, tabela) altyazı alanına girse de altyazı sayılmaz ([SceneMotion]). */
     private val sceneMotion = SceneMotion()
     /** Az önce sahne yazısı sayılıp atılan satırın başka okunuşu altyazı olmaz ([SceneTextMemory], #1411). */
@@ -225,7 +229,8 @@ class SubtitlePipeline(
     /** Altyazı günlüğü (Mac/iPhone `onLog`, Windows `Log`): şimdilik sahne yazısı sayılıp atılan bloklar. */
     var onLog: ((String) -> Unit)? = null
     /**
-     * Altyazı alanında konuşan adıyla başlayan bir satır okundu (her okumada). Hizmet ekran yazısı bulucusuna bildirir
+     * Altyazı alanında konuşan adıyla başlayan bir satır okundu (her okumada) ya da altyazı alanından okunan konuşma
+     * satırı ([SilenceWatch.isSpokenLine], adı olmasa da) çevrilip gönderiliyor. Hizmet ekran yazısı bulucusuna bildirir
      * ([ScreenTextDetector.noteDialogue]): konuşma sürerken menü sayılmaz (#1240). Mac/iPhone ve Windows aynı.
      */
     @Volatile var onDialogue: (() -> Unit)? = null
@@ -523,7 +528,13 @@ class SubtitlePipeline(
             if (fresh) onLog?.invoke("kendi altyazısı: \"$excerpt\" karede okundu, " +
                 "yok sayıldı (görüntü kaynağı CouchSubs'ın OBS katmanını da içeriyor; OBS'te Kaynak projektörünü seçin)")
         }
-        var rows = seen.withoutButtonPrompts().withoutOcrNoise().joiningRows().withoutLeadingMarks()
+        var rows = learnedPrompts.filter(seen).withLatinLetters().withoutOcrNoise().joiningRows().withoutLeadingMarks()
+            .withoutRepeatedNames()
+        for (prompt in learnedPrompts.removed) {
+            if (prompt == loggedLearnedPrompt) continue
+            loggedLearnedPrompt = prompt
+            onLog?.invoke("tuş ipucu: \"${excerpt(prompt)}\" daha önce tuş ipucu sayılan yazının simgesiz okunuşu, çevrilmiyor")
+        }
         // Sağ alttaki bildirim kartı (#1443) görev/HUD, sahne yazısı ve koyu yazı (kâğıt/tabela) süzgeçlerinden önce
         // ayrılır: altyazı alanı kartı kesse de kartın tamamı kendi yerinde çevrilir ([NoticeCard]).
         var cards: List<Pair<Reading, TextBox>> = emptyList()
@@ -1212,6 +1223,9 @@ class SubtitlePipeline(
             if (!shouldSend) settled.settle(source, request.box, target = true, shown = false, time = now())
             if (request.number <= lastShown || !shouldSend || request.superseded) return
             val onScreen = request.number == lineOnScreen
+            // Ekranda daha eski bir satır geri gelip eski çevirisiyle gösterildi: bu geç sonuç onun üstüne yazmaz.
+            val current = lineOnScreen
+            if (!onScreen && current != null && current < request.number) return
             val left = request.leftAt
             // Satır ekrandan çoktan kalktıysa çevirisi sonraki sahnenin üstüne düşmesin.
             if (!onScreen && left != null && isLate(request, now())) return
@@ -1277,6 +1291,9 @@ class SubtitlePipeline(
         synchronized(lock) { silence.sent() }
         own.record(translation, source, durationMs)
         lastSentBox = box
+        // Altyazı alanından okunup çevrilen konuşma satırı (adı olmasa da) ekranda menü olmadığını gösterir: ara sahnede
+        // ekran yazıları bir an menü sanılınca satır bekletilmesin (#1240). Menü etiketi konuşma satırı sayılmaz.
+        if (SilenceWatch.isSpokenLine(source)) onDialogue?.invoke()
         sender.sendSubtitle(translation, durationMs, box, replaces)
     }
 

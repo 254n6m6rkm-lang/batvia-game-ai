@@ -115,6 +115,24 @@ class MapFlickerTest {
         }
     }
 
+    /**
+     * Harita düzeni geç bulununca (CS-SF2Y83, iPhone 1.0.17): harita açılırken tuş çubuğu ("RECENTER", "ADD MARKER")
+     * düzen bulunmadan ikiz seçildi; düzen bulunduktan sonra satır hafızası ikizi geri taşıyor, haritanın üstünde dev ikiz
+     * kutular kalıyordu. Düzen sürerken saklı ikiz geri gelmez, satır yerinde örtülür. Mac ve Windows aynı.
+     */
+    @Test
+    fun storedTwinDoesNotReturnInMapLayout() {
+        val memory = HashMap<String, RegionWatcher.RowPaint>()
+        val rows = listOf("RECENTER" to TextBox(0.30, 0.93, 0.36, 0.96), "ADD MARKER" to TextBox(0.40, 0.93, 0.47, 0.96))
+        fun pass(mode: String, map: Boolean): List<String?> {
+            val blocks = rows.mapIndexed { i, row -> RegionWatcher.Block(i, 1, row.second, 0.03, paint = paint(mode, row.second)) }
+            return RegionWatcher.steadyPaints(blocks, rows.map { it.first }, memory, map).map { it.paint?.mode }
+        }
+        assertEquals("düzen bulunmadan ikiz", listOf(TextPaint.MODE_TWIN, TextPaint.MODE_TWIN), pass("twin", false))
+        assertEquals("düzen: ölçücü yine ikiz verdi", listOf(TextPaint.MODE_COVER, TextPaint.MODE_COVER), pass("twin", true))
+        assertEquals("düzen: saklı ikiz geri gelmez", listOf(TextPaint.MODE_COVER, TextPaint.MODE_COVER), pass("beside", true))
+    }
+
     @Test
     fun rowPaintStaysWhileTextUnchanged() {
         val sequences = fixture().getJSONArray("paints")
@@ -179,5 +197,20 @@ class MapFlickerTest {
         assertEquals(listOf("Search for the Skunk Ape"), read("Kh Search for the Skunk Ape"))
         assertEquals(listOf("Go Find The Boat"), read("Go Find The Boat"))
         assertEquals(emptyList<String>(), read("ocdich for the onurn Ape", confidence = 0.5f))
+    }
+
+    /**
+     * #1606: kullanıcının kendi ek alanında da görev simgesi ("Kk") yazı değildir; önceden "Kk Ağaç Heykelleri Arama"
+     * çevriliyor, örtü simgenin üstüne biniyordu.
+     */
+    @Test
+    fun ownAreaDropsMissionBadge() {
+        fun read(text: String): List<String> {
+            val line = TextLine(text, TextBox(0.1, 0.3, 0.5, 0.34))
+            return RegionWatcher.candidate(Reading(listOf(line)), CropRegion(top = 0.2, bottom = 0.5, left = 0.05, right = 0.6),
+                styled = true).paragraphs
+        }
+        assertEquals(listOf("Find The Effigies"), read("Kk Find The Effigies"))
+        assertEquals(listOf("Go Find The Boat"), read("Go Find The Boat"))
     }
 }

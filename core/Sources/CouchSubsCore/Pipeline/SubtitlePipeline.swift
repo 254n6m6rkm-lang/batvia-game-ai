@@ -175,6 +175,10 @@ public final class SubtitlePipeline {
     /// Son ham OCR. Gri görüntü izi aynı kalırken satırların altındaki panel rengi değişebilir.
     private var lastOcrReading = Reading.empty
     private var stickyRows = StickyRows()
+    /// Tuş ipucu sayılmış yazılar; simgesiz okunuşları da çevrilmez (#1576). Hat sıfırlanınca unutulmaz.
+    private var learnedPrompts = LearnedPrompts()
+    /// Günlüğe son yazılan, hatırlanan ipucu diye atılan satır (her karede yinelenmesin).
+    private var loggedLearnedPrompt = ""
     /// Kamerayla kayan yazı (plaka, tabela) altyazı alanına girse de altyazı sayılmaz (`SceneMotion`).
     private var sceneMotion = SceneMotion()
     /// Az önce sahne yazısı sayılıp atılan satırın başka okunuşu altyazı olmaz (`SceneTextMemory`, #1411).
@@ -307,8 +311,9 @@ public final class SubtitlePipeline {
     /// Altyazı günlüğü (`SubtitleLog`): ilk kare, okunan her kararlı satır ve akıbeti (paket, önbellek, çeviri, geç
     /// kaldı, atıldı), çöp sayılıp bırakılan ve yok sayılan yeniden okumalar. Kararları değiştirmez.
     public var onLog: ((String) -> Void)?
-    /// Altyazı alanında konuşan adıyla başlayan bir satır okundu (her okumada). Uygulama ekran yazısı dedektörüne bildirir
-    /// (`ScreenTextDetector.noteDialogue`): konuşma sürerken menü sayılmaz (#1240). Windows ve Android aynı.
+    /// Altyazı alanında konuşan adıyla başlayan bir satır okundu (her okumada) ya da altyazı alanından okunan konuşma
+    /// satırı (`SilenceWatch.isSpokenLine`, adı olmasa da) çevrilip gönderiliyor. Uygulama ekran yazısı dedektörüne
+    /// bildirir (`ScreenTextDetector.noteDialogue`): konuşma sürerken menü sayılmaz (#1240). Windows ve Android aynı.
     public var onDialogue: (() -> Void)?
     /// Altyazı alanında menünün geçmiş listesi okundu (`Reading.isHistoryList`; her okumada). Uygulama ekran yazısı
     /// dedektörüne (`ScreenTextDetector.noteList`) ve menü göndericisine (`MenuHeldSender.forget`) bildirir: liste
@@ -353,6 +358,9 @@ public final class SubtitlePipeline {
     private func send(_ translation: String, source: String, durationMs: Int, box: TextBox?, replaces: Bool) {
         silence.sent()
         own.record(translation, source: source, durationMs: durationMs)
+        // Altyazı alanından okunup çevrilen konuşma satırı (adı olmasa da) ekranda menü olmadığını gösterir: ara sahnede
+        // ekran yazıları bir an menü sanılınca satır bekletilmesin (#1240). Menü etiketi konuşma satırı sayılmaz.
+        if let onDialogue, SilenceWatch.isSpokenLine(source) { onDialogue() }
         server.sendSubtitle(translation, durationMs: durationMs, box: box, replaces: replaces)
     }
 
@@ -493,7 +501,12 @@ public final class SubtitlePipeline {
             log("kendi altyazısı: \(SubtitleLog.excerpt(ownLines.map(\.text).joined(separator: " "))) karede okundu, yok "
                 + "sayıldı (görüntü kaynağı CouchSubs'ın OBS katmanını da içeriyor; OBS'te Kaynak projektörünü seçin)")
         }
-        var joined = seen.withoutButtonPrompts().withoutOcrNoise().joiningRows().withoutLeadingMarks()
+        var joined = learnedPrompts.filter(seen).withLatinLetters().withoutOcrNoise().joiningRows().withoutLeadingMarks()
+            .withoutRepeatedNames()
+        for prompt in learnedPrompts.removed where prompt != loggedLearnedPrompt {
+            loggedLearnedPrompt = prompt
+            log("tuş ipucu: \(SubtitleLog.excerpt(prompt)) daha önce tuş ipucu sayılan yazının simgesiz okunuşu, çevrilmiyor")
+        }
         // Sağ alttaki bildirim kartı (#1443) görev/HUD, sahne yazısı ve koyu yazı (kâğıt/tabela) süzgeçlerinden önce ayrılır:
         // altyazı alanı kartı kesse de kartın tamamı kendi yerinde çevrilir (`NoticeCard`).
         var cards: [(block: Reading, card: TextBox)] = []
@@ -1259,6 +1272,12 @@ public final class SubtitlePipeline {
                 return
             }
             let onScreen = request.number == lineOnScreen
+            // Ekranda daha eski bir satır geri gelip eski çevirisiyle gösterildi: bu geç sonuç onun üstüne yazmaz. Kayıt
+            // (GTA 6): tam satır (#329) geri gelmişken yarım okumasının (#330) çevirisi gelip yerine geçiyordu.
+            if !onScreen, let current = lineOnScreen, current < request.number {
+                log(request, "\(result), atıldı: önceki satır (#\(current)) geri geldi, ekranda")
+                return
+            }
             // Satır ekrandan çoktan kalktıysa çevirisi sonraki sahnenin üstüne düşmesin.
             if !onScreen, let left = request.leftAt, isLate(request, at: now()) {
                 log(request, "\(result), geç: satır \(now() - left) ms önce kalktı, gösterilmedi")

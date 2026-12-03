@@ -501,7 +501,9 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
     public GameConsoleKind ConsoleKind => consoleKind;
     public bool ConsoleKindLocked => consoleKindLocked;
     public bool IsXbox => consoleKind == GameConsoleKind.Xbox;
-    public string ConsoleTitle => demoMode ? text["Demo mode"] : ReadsCaptureWindow ? text["Selected window"] : IsXbox ? "Xbox" : "PS5";
+    public string ConsoleTitle => demoMode ? text["Demo mode"] : ReadsCaptureWindow ? text["Selected window"] : IsXbox ? "Xbox" : ConsoleNames.Title(PsKind);
+    /// <summary>Kayıtlı PlayStation'ın türü (kayıt yoksa PS5): durum metinleri ve TV notu onun adıyla yazılır (#1648).</summary>
+    private CouchSubs.RemotePlay.ConsoleKind PsKind => console?.Kind ?? CouchSubs.RemotePlay.ConsoleKind.PS5;
     /// <summary>
     /// Xbox seçili ve görüntü seçilen OBS/oyun penceresinden okunuyor (#853): oyun Xbox uygulamasında, play.xbox.com'da ya
     /// da capture card ile OBS'te oynanır; CouchSubs Xbox'a bağlanmaz (Xbox aynı anda tek bağlantıya izin verir), Microsoft
@@ -723,8 +725,8 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
         : ReadsCaptureWindow ? CaptureWindowStatusText(sessionState, isRunning, text, settings.CaptureWindow)
         : IsXbox ? XboxStatusText()
         : ReadsRemotePlayWindow ? WindowStatusText(sessionState, isRunning, text, installed: !RemotePlayMissing)
-                : StatusText(sessionState, isRunning, text, console is null ? null : string.IsNullOrEmpty(console.Name) ? "PS5" : console.Name,
-                    connectingHint);
+                : ConsoleNames.Named(PsKind, StatusText(sessionState, isRunning, text,
+                    console is null ? null : string.IsNullOrEmpty(console.Name) ? ConsoleNames.Title(PsKind) : console.Name, connectingHint));
 
     /// <summary>"Bağlanıyor…"un başladığı an ve 30 sn geçince söylenen nedeni (<see cref="ConnectingHint"/>; Mac, iPhone ve
     /// Android ile aynı). Ana ekranın birkaç saniyede bir çağırdığı <see cref="CheckConnectionsAsync"/> ve durum değişince
@@ -916,6 +918,38 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
     public bool OcrMissing { get => ocrMissing; private set => Set(ref ocrMissing, value); }
     /// <summary>Canlı altyazı çevirisi duraklatıldı (Num 0); ek bölge ve serbest alan çevirileri çalışmaya devam eder.</summary>
     public bool SubtitlesPaused { get => subtitlesPaused; private set => Set(ref subtitlesPaused, value); }
+
+    // "Ekranı Karart" (#1584)
+    private readonly ScreenDimmer dimmer = new();
+    private bool screenDimmed;
+    /// <summary>
+    /// CouchSubs'ın bulunduğu ekranı siyah pencere örtüyor (ScreenDimWindow; altyazı penceresi onun üstünde kalır). Çeviri,
+    /// TV'ye gönderim ve ses aynen sürer; bilgisayarın uyuması çeviri sürerken zaten engellenir, donanım parlaklığı değişmez.
+    /// </summary>
+    public bool ScreenDimmed { get => screenDimmed; private set => Set(ref screenDimmed, value); }
+    /// <summary>"Tıklayınca ya da bir tuşa basınca açılır" yazısının bu karartmadaki yeri (ekranın payı).</summary>
+    public ScreenDimmer.HintSpot DimHintSpot => dimmer.Spot;
+
+    /// <summary>"Ekranı Karart" düğmesi (yalnız çeviri sürerken).</summary>
+    public void DimScreen()
+    {
+        if (dimmer.Dim(brightness: null, translating: isRunning)) ApplyDim(automatic: false);
+    }
+
+    /// <summary>Ekran açılır: tıklama ya da tuş, çeviri durdu.</summary>
+    public void WakeScreen(ScreenDimmer.WakeReason reason)
+    {
+        var wake = dimmer.WakeUp(reason);
+        if (wake is null) return;
+        ScreenDimmed = false;
+        SubtitleLog.Write(wake.LogLine);
+    }
+
+    private void ApplyDim(bool automatic)
+    {
+        ScreenDimmed = true;
+        SubtitleLog.Write(ScreenDimmer.DimmedLine(automatic));
+    }
     public Frame? LastFrame { get => lastFrame; private set => Set(ref lastFrame, value); }
     /// <summary>Son karenin geldiği an (ana ekrandaki "Görüntü Durdu" ve kare hızı için; bildirilmez, okunur).</summary>
     public DateTime? LastFrameAt { get; private set; }
@@ -1115,8 +1149,10 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
 
     public Task<IReadOnlyList<ConsoleInfo>> DiscoverConsolesAsync() => services.DiscoverConsolesAsync();
 
-    /// <summary>PS5'e kayıt olur. Her başarısızlık <see cref="AppException"/> ile anlatılır; sessiz dönüş yok.</summary>
-    public async Task RegisterAsync(string host, string pin)
+    /// <summary>PS5'e (ya da PS4'e) kayıt olur. Her başarısızlık <see cref="AppException"/> ile anlatılır; sessiz dönüş yok.
+    /// <paramref name="target"/>: aramada bulunan ya da elle seçilen tür (<see cref="ConsoleTarget"/>); null ("Otomatik") ise adres
+    /// sorulur, yanıt yoksa PS5 ve PS4 ikisi de denenir ve hata iletisi konsolu türsüz anar (#1672).</summary>
+    public async Task RegisterAsync(string host, string pin, int? target = null)
     {
         host = host.Trim();
         if (host.Length == 0) throw Error(AppError.MissingConsole);
@@ -1125,7 +1161,7 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
         RegisteredConsole registered;
         try
         {
-            registered = await services.RegisterAsync(host, accountId, value);
+            registered = await services.RegisterAsync(host, accountId, value, target);
         }
         catch (RegistrationException error)
         {
@@ -1212,8 +1248,9 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
             RegistrationFailure.NoFreePort => AppError.NoFreePort,
             _ => AppError.RegistrationFailed,
         };
-        var message = AppException.Describe(kind, text);
-        return new AppException(kind, WithLogHint(string.IsNullOrEmpty(error.Detail) ? message : $"{message} ({error.Detail})"));
+        // PS5 metni PS4'te PS4'ün adıyla, tür bilinmiyorken "konsol" diye (#1672).
+        var message = ConsoleNames.Label(error.Console, AppException.Describe(kind, text));
+        return new AppException(kind, WithLogHint(string.IsNullOrEmpty(error.Detail) ? message : $"{message} ({error.Detail})"), error.Console);
     }
 
     /// <summary>PSN girişinin hatası: Sony'nin bildirdiği hata ya da HTTP kodu iletiye eklenir.</summary>
@@ -3013,6 +3050,7 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
         StopDubber();
         if (isRunning) sleep.End();
         IsRunning = false;
+        WakeScreen(ScreenDimmer.WakeReason.TranslationStopped);
         SetTvReconnecting(false);
         SessionState = SessionState.Disconnected(DisconnectKind.Stopped);
         reconnectOffer.Reset();
@@ -4568,7 +4606,12 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
             && state.Reason?.Kind != SessionState.Reason?.Kind)
             NoteRunningRemotePlay(state.Reason!.Kind.ToString());
         var wasUnreachable = SessionState.Reason?.Kind == DisconnectKind.Unreachable;
+        var wasStreaming = SessionState.Phase == SessionPhase.Streaming;
         SessionState = state;
+        // "Çeviri Başlayınca Ekranı Karart" (#1584): görüntü ilk geldiğinde (oturumda bir kez) ekran kendiliğinden kararır.
+        if (state.Phase == SessionPhase.Streaming && !wasStreaming && isRunning
+            && dimmer.StreamingStarted(Settings.DimScreenOnStart, brightness: null))
+            ApplyDim(automatic: true);
         reconnectOffer.Update(live: state.Phase == SessionPhase.Streaming, Clock());
         UpdateReconnectOffer();
         // Bağlantı kopunca görüntü süresi baştan sayılır.
@@ -4592,7 +4635,7 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
         }
         // PS5'e uzun süre ulaşılamıyor: TV'de de kısa not (bu duruma girerken bir kez; Mac, iPhone, Android ile aynı).
         if (state.Reason?.Kind == DisconnectKind.Unreachable && !wasUnreachable)
-            server.SendSubtitle(text["Can't reach the PS5. It will reconnect on its own when the PS5 is back on the network."], UnreachableNoteMs);
+            server.SendSubtitle(ConsoleNames.Named(PsKind, text["Can't reach the PS5. It will reconnect on its own when the PS5 is back on the network."]), UnreachableNoteMs);
     }
 
     /// <summary>PS5'e ulaşılamıyor notunun TV'de kalma süresi.</summary>

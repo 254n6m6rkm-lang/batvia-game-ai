@@ -16,6 +16,7 @@
 
     <string name="phase_preparing">Preparing…</string>
     <string name="phase_connecting">Connecting to PS5…</string>
+    <string name="phase_connecting_xbox">Connecting to Xbox…</string>
     <string name="connecting_hint_waking">The PS5 is being woken from rest mode. This can take up to a minute.</string>
     <string name="connecting_hint_opening">The PS5 answered, but the connection is taking long. If it doesn\'t connect, stop and start translating again.</string>
     <string name="connecting_hint_no_answer">The PS5 is not answering. Make sure it is on and on the same network as this device.</string>
@@ -109,6 +110,9 @@
     <string name="pair_body">On the PS5, with the second account, choose Settings › System › Remote Play › Pair Device and enter the code shown. On a PS4: Settings › Remote Play Connection Settings › Add Device, with the second account.</string>
     <string name="pair_searching">Looking for the PS5 / PS4…</string>
     <string name="pair_address">PS5 / PS4 address (e.g. 192.168.1.20)</string>
+    <string name="pair_kind">Console type</string>
+    <string name="pair_kind_auto">Automatic</string>
+    <string name="pair_kind_note">With Automatic the address is asked first; if it doesn\'t answer, both PS5 and PS4 are tried.</string>
     <string name="pair_code">Pairing code</string>
     <string name="pair_button">Pair</string>
     <string name="pair_working">Connecting to PS5 (up to 30 s)…</string>
@@ -386,6 +390,10 @@
     <string name="settings_background_area">Background area</string>
     <string name="settings_background_fit">Fit the text</string>
     <string name="settings_background_band">Full-width band</string>
+    <string name="settings_corners">Corners</string>
+    <string name="settings_corners_round">Rounded</string>
+    <string name="settings_corners_square">Square</string>
+    <string name="settings_corners_note">Square: sharp corners, like the game\'s own subtitle background.</string>
     <string name="settings_background_note">A full-width band also covers the sides of the English subtitle.</string>
     <string name="settings_placement">Subtitle position on TV</string>
     <string name="settings_placement_cover">Cover</string>
@@ -961,6 +969,8 @@
     <string name="ss_all">All</string>
     <string name="ss_st_off_note">Only the subtitles are translated.</string>
     <string name="ss_st_mission_note">Objective and help boxes on the screen are translated too.</string>
+    <string name="ss_st_button_prompts">Translate button prompts too</string>
+    <string name="ss_st_button_prompts_note">When off, button bars like Add Marker and Set Destination, tab names and help boxes are not translated; objective cards still are.</string>
     <string name="ss_st_all_note">Menus and every other text on the screen are translated too.</string>
     <string name="ss_st_custom_note">Your earlier choice of text types is kept. Pick one above to change it.</string>
     <string name="ss_st_full_note">Doesn\'t work while the reading area is Full Screen; pick Bottom above to turn it on.</string>
@@ -1006,4 +1016,9 @@
     <string name="ss_other_engine">Other Engine</string>
     <string name="ss_other_engine_note">OpenAI, Claude or DeepSeek with your own key.</string>
     <string name="ss_placement_note">On the TV and in OBS: where the Turkish line sits next to the English subtitle.</string>
+    <string name="dim_screen">Dim Screen</string>
+    <string name="dim_screen_hint">Tap to wake</string>
+    <string name="ss_screen">Screen</string>
+    <string name="set_dim_on_start">Dim the Screen When Translation Starts</string>
+    <string name="set_dim_on_start_note">Translation keeps running on a black screen: it saves battery and doesn\'t light up a dark room. Touch the screen, click or press a key to bring it back.</string>
 </resources>

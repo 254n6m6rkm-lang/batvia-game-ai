@@ -310,6 +310,7 @@ class ScreenTextDetector(private val clock: () -> Long = monotonicClock) {
     /** Tanı satırları (harita düzeni bulundu/bitti); uygulama altyazı günlüğüne yazar. Kilidin dışında çağrılır. */
     @Volatile var onLog: ((String) -> Unit)? = null
     private val notes = mutableListOf<String>()
+    private val areaLog = AutoAreaLog()
     private var mapPanelSeen: String? = null
     /** Bu örnekte bulunan harita düzeni ([isMenu]); menü onunla sürer ([MENU_LIFE_MS] dolmaz). */
     private var mapPanelNow: MapPanel? = null
@@ -354,11 +355,23 @@ class ScreenTextDetector(private val clock: () -> Long = monotonicClock) {
 
     fun finished(): Unit = synchronized(lock) { busy = false }
 
+    /** Soluk görüntünün açılması ([DimTone], #1385); yalnız [sample]'da ([sampleLock] altında) kullanılır. */
+    private val tone = DimTone.limited()
+    private val sampleLock = Any()
+    /** Örnek noktaları (her karede yeniden kullanılır): önce histogram çıkarılır, sonra karolar ölçülür. */
+    private val points = ByteArray(COLUMNS * POINTS * ROWS * POINTS)
+    private val histogram = IntArray(256)
+
+    /** Görüntü soluk, ekran yazısı aranırken parlaklık açılıyor ([DimTone]; durum satırı için). */
+    @Volatile var dim = false
+        private set
+
     /**
      * Karenin karo izleri. [luma] (x, y) noktasının parlaklığını (0–255) verir; kare iş parçacığında çağrılır ve yalnız
-     * 32×18×144 nokta okur (çözücünün arabelleği bundan sonra saklanmaz).
+     * 32×18×576 nokta okur (çözücünün arabelleği bundan sonra saklanmaz). Görüntü soluksa ([DimTone]) noktalar açılarak
+     * ölçülür.
      */
-    fun sample(width: Int, height: Int, luma: (Int, Int) -> Int): Sample {
+    fun sample(width: Int, height: Int, luma: (Int, Int) -> Int): Sample = synchronized(sampleLock) {
         val masks = LongArray(TILES * WORDS)
         val bright = IntArray(TILES)
         val dark = IntArray(TILES)
@@ -371,15 +384,30 @@ class ScreenTextDetector(private val clock: () -> Long = monotonicClock) {
         if (width <= 0 || height <= 0) return Sample(masks, bright, dark, deviation, darkSum, darkSquares, brightSum, brightSquares, means)
         val xs = IntArray(COLUMNS * POINTS) { ((it + 0.5) * width / (COLUMNS * POINTS)).toInt().coerceIn(0, width - 1) }
         val ys = IntArray(ROWS * POINTS) { ((it + 0.5) * height / (ROWS * POINTS)).toInt().coerceIn(0, height - 1) }
+        val across = COLUMNS * POINTS
+        histogram.fill(0)
+        for (py in 0 until ROWS * POINTS) {
+            val y = ys[py]
+            val at = py * across
+            for (px in 0 until across) {
+                val value = luma(xs[px], y).coerceIn(0, 255)
+                points[at + px] = value.toByte()
+                histogram[value]++
+            }
+        }
+        tone.observe(histogram, points.size)?.let { line -> synchronized(lock) { notes.add(line) } }
+        val table = tone.table
+        dim = table != null
         for (row in 0 until ROWS) for (column in 0 until COLUMNS) {
             val tile = row * COLUMNS + column
             var bit = 0
             var sum = 0L
             var squares = 0L
             for (py in 0 until POINTS) {
-                val y = ys[row * POINTS + py]
+                val at = (row * POINTS + py) * across + column * POINTS
                 for (px in 0 until POINTS) {
-                    val value = luma(xs[column * POINTS + px], y)
+                    val raw = points[at + px].toInt() and 0xff
+                    val value = if (table != null) table[raw] else raw
                     sum += value
                     squares += value.toLong() * value
                     if (value >= BRIGHT) {
@@ -408,7 +436,12 @@ class ScreenTextDetector(private val clock: () -> Long = monotonicClock) {
      * karolar aday olmaz).
      */
     fun update(sample: Sample, excluded: List<CropRegion>, now: Long = clock(), subtitle: CropRegion? = null): List<ExtraArea> {
-        val result = synchronized(lock) { updateLocked(sample, excluded, now, subtitle) }
+        val result = synchronized(lock) {
+            updateLocked(sample, excluded, now, subtitle).also { areas ->
+                // Önerilen alan sayısı ([AutoAreaLog], #1654 tanısı): değişince, en çok 5 sn'de bir.
+                areaLog.line(areas.size, menu, mapPanelSeen != null, now)?.let { notes.add(it) }
+            }
+        }
         // Tanı satırları kilidin dışında yazılır.
         val pending = synchronized(lock) { notes.toList().also { notes.clear() } }
         for (line in pending) onLog?.invoke(line)
@@ -640,7 +673,16 @@ class ScreenTextDetector(private val clock: () -> Long = monotonicClock) {
     fun noteList(now: Long = clock()): Unit = synchronized(lock) { listAt = now }
 
     /** Çeviri durdu ya da oturum yenilendi: alanlar ve karo durumu sıfırlanır. */
-    fun reset(): Unit = synchronized(lock) {
+    fun reset() {
+        // Kilit sırası [sample] ile aynı: önce örnek kilidi (iç içe değil).
+        synchronized(sampleLock) {
+            tone.reset()
+            dim = false
+        }
+        resetLocked()
+    }
+
+    private fun resetLocked(): Unit = synchronized(lock) {
         listAt = null
         for (index in 0 until TILES) tiles[index] = Tile()
         autos.clear()
@@ -654,6 +696,7 @@ class ScreenTextDetector(private val clock: () -> Long = monotonicClock) {
         mapPanelNow = null
         mapHold = MapHold()
         notes.clear()
+        areaLog.reset()
     }
 
     /**
@@ -901,13 +944,37 @@ object ScreenTextNoise {
         if (letters <= 0) return false
         val odd = words.filter { word ->
             val body = word.trim { it in ".,:;!?()[]'’\"/" }
-            val tail = body.drop(1).filter { it.isLetter() }
-            val mixedCase = tail.any { it.isUpperCase() } && tail.any { it.isLowerCase() }
+            val mixedCase = body.split('-').any { isMixedCase(it) }
             val mixedSymbols = body.any { it.isLetter() } && body.any { !it.isLetter() && !it.isDigit() && it !in "-'’&" }
             mixedCase || mixedSymbols
         }.sumOf { word -> word.count { it.isLetter() } }
         return odd > 0.3 * letters
     }
+
+    /**
+     * İlk harften sonra büyük ve küçük harf karışık ("MelFaming"): yazı tanımanın uydurduğu sözcük. Tireli sözcüğün her
+     * parçasına ayrı bakılır ("In-World"), "Mc"/"Mac" ile başlayan ad olağandır ("McKittrick", "MacDonald"). Mac
+     * (ScreenTextNoise.isMixedCase) ve Windows (ScreenTextNoise.IsMixedCase) ile aynı.
+     */
+    internal fun isMixedCase(part: String): Boolean {
+        val tail = part.drop(1).filter { it.isLetter() }
+        if (tail.none { it.isUpperCase() } || tail.none { it.isLowerCase() }) return false
+        return !mcName.matches(part)
+    }
+
+    private val mcName = Regex("^Ma?c\\p{Lu}\\p{Ll}+(['’]s)?$")
+
+    /**
+     * Ayar değerinin sonundaki sayaç ("On 3 / 3", "Off 1 / 4": seçeneğin sırası) atılmış hali; sayacın önünde en az iki harf
+     * yoksa ("1 / 4") metin olduğu gibi. Sayaç yüzünden "On" ve "Off" saat sayılıyor, ayar değerleri çevrilmiyordu.
+     */
+    internal fun withoutCounter(text: String): String {
+        val match = counter.find(text) ?: return text
+        val head = text.substring(0, match.range.first)
+        return if (head.count { it.isLetter() } >= 2) head else text
+    }
+
+    private val counter = Regex("\\s+\\d+\\s*/\\s*\\d+\\s*$")
 
     fun isUnsure(line: TextLine): Boolean {
         val confidence = line.confidence ?: return false
@@ -920,7 +987,7 @@ object ScreenTextNoise {
      * ("40", "0", "x3", "100%") her durumda gürültüdür.
      */
     fun isNoise(text: String, menu: Boolean = false): Boolean {
-        val plain = text.filter { it != ButtonIcons.MARKER }
+        val plain = withoutCounter(text.filter { it != ButtonIcons.MARKER })
         val letters = plain.count { it.isLetter() }
         if (menu) return letters == 0 || (letters <= 1 && plain.any { it.isDigit() })
         if (letters < 8) return true
@@ -942,12 +1009,6 @@ object ScreenTextNoise {
  *   "REPUBLIC OF") atılır; küçük harfli gövdesi olan kutunun başlığı ("ROB VICKI'S BOSS") kalır.
  */
 object AutoText {
-    private val homoglyphs = mapOf(
-        'А' to 'A', 'В' to 'B', 'Е' to 'E', 'К' to 'K', 'М' to 'M', 'Н' to 'H', 'О' to 'O', 'Р' to 'P', 'С' to 'C',
-        'Т' to 'T', 'Х' to 'X', 'а' to 'a', 'е' to 'e', 'о' to 'o', 'р' to 'p', 'с' to 'c', 'у' to 'y', 'х' to 'x',
-        'Α' to 'A', 'Β' to 'B', 'Ε' to 'E', 'Η' to 'H', 'Ι' to 'I', 'Κ' to 'K', 'Μ' to 'M', 'Ν' to 'N', 'Ο' to 'O',
-        'Ρ' to 'P', 'Τ' to 'T', 'Χ' to 'X', 'Υ' to 'Y', 'ο' to 'o',
-    )
     private val keyNames = Regex("^(?:[LR][123]?|[LR]B|[LR]T|△|□|○|✕)$")
     private val dimension = Regex("^[0-9][A-Za-z]$")
     private val shortWords = setOf("OF", "TO", "ON", "UP", "IN", "IT", "AT", "BY", "OR", "GO", "NO", "MY", "ME", "US", "WE",
@@ -978,7 +1039,7 @@ object AutoText {
             val height = words.map { it.box.bottom - it.box.top }.sorted()[words.size / 2]
             if (height > 0 && kotlin.math.abs((first.top + first.bottom) / 2 - (last.top + last.bottom) / 2) > 0.15 * height) return null
         }
-        var text = line.text.map { homoglyphs[it] ?: it }.joinToString("")
+        var text = LatinLookalikes.latin(line.text)
         val letters = text.filter { it.isLetter() }
         if (letters.isNotEmpty() && letters.count { !isLatin(it) } > 0.3 * letters.length) return null
         val tokens = text.split(' ').filter { it.isNotEmpty() }.toMutableList()
@@ -1024,5 +1085,43 @@ object AutoText {
         val letters = plain.count { it.isLetter() }
         val words = plain.split(Regex("\\s+")).count { token -> token.count { it.isLetter() } >= 2 }
         return letters >= 8 && words >= 2 && (words >= 3 || body)
+    }
+}
+
+/**
+ * Otomatik ekran yazısının önerdiği alan sayısı, günlüğe (#1654 tanısı: olay geçtikten sonra gönderilen günlükte ekran
+ * yazısının o an kaç alan bulduğu görünmüyordu). Sayı ya da menü/harita durumu değişince, en çok [INTERVAL_MS]'de bir;
+ * açılıştaki "0 alan" yazılmaz. Mac/iPhone (AutoAreaLog, ScreenTextDetector.swift) ve Windows (AutoAreaLog,
+ * ScreenTextDetector.cs) aynı metin.
+ */
+class AutoAreaLog {
+    private var last: String? = null
+    private var at: Long? = null
+
+    fun line(count: Int, menu: Boolean, map: Boolean, now: Long): String? {
+        val line = text(count, menu, map)
+        if (line == last) return null
+        if (last == null && count == 0) {
+            last = line
+            return null
+        }
+        val previous = at
+        if (previous != null && now >= previous && now - previous < INTERVAL_MS) return null
+        last = line
+        at = now
+        return line
+    }
+
+    /** Oturum sıfırlandı: sonraki açılıştaki "0 alan" yine yazılmaz. */
+    fun reset() {
+        last = null
+        at = null
+    }
+
+    companion object {
+        const val INTERVAL_MS = 5_000L
+
+        fun text(count: Int, menu: Boolean, map: Boolean): String =
+            "otomatik ekran yazısı: $count alan" + (if (menu) ", menü" else "") + (if (map) ", harita düzeni" else "")
     }
 }

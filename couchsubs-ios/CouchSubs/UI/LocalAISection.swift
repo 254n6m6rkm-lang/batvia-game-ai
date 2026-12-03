@@ -36,9 +36,9 @@ struct PhoneLocalAISection: View {
             .autocorrectionDisabled()
             .focused($focused, equals: .model)
             .onSubmit(commit)
-        Text("The model runs on a computer on the same Wi-Fi, not on this phone. Type that computer's network address. Ollama accepts other devices only when it is started with OLLAMA_HOST=0.0.0.0; in LM Studio, turn on Serve on Local Network.")
+        Text("Batvia AI sunucusunun adresini ve erişim anahtarını girin. Sunucu hazır değilse ücretsiz çeviriyi kullanın.")
             .font(Mobile.TypeScale.caption).foregroundStyle(Mobile.Palette.secondary)
-        Text("Type the model name as the server shows it. In Ollama, download it first: ollama pull qwen2.5:7b (downloaded models: ollama list). In LM Studio, load the model and start the local server.")
+        Text("Model adı sunucu yöneticisinin belirttiği değer olmalıdır.")
             .font(Mobile.TypeScale.caption).foregroundStyle(Mobile.Palette.secondary)
         if model.hasKey(.local) {
             HStack {
@@ -62,7 +62,7 @@ struct PhoneLocalAISection: View {
                 .buttonStyle(MobileButtonStyle(kind: .secondary, compact: true))
                 .disabled(checking || LocalAIServer.normalize(address) == nil)
             Spacer()
-            Link("Download Ollama", destination: AIProvider.local.keyPage).font(Mobile.TypeScale.caption)
+            EmptyView()
         }
         if let result {
             switch result {

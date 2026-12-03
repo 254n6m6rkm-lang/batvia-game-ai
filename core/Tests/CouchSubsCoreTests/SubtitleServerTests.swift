@@ -107,6 +107,12 @@ final class SubtitleServerTests: XCTestCase {
                        "TV bağlantısı koptu (yazma hatası): ?, 0 sn açıktı, son alındı yok; TV yeniden bağlanacak")
     }
 
+    /// TV akışı açılınca adresi ve bağlı TV sayısı günlükte (Windows ve Android aynı).
+    func testTVOpenedLine() {
+        XCTAssertEqual(SubtitleServer.tvOpenedLine(host: "192.168.1.40", tvCount: 1), "TV bağlandı: 192.168.1.40, bağlı TV 1")
+        XCTAssertEqual(SubtitleServer.tvOpenedLine(host: "", tvCount: 2), "TV bağlandı: ?, bağlı TV 2")
+    }
+
     /// Eski TV uygulaması (sürüm bildirmeyen; 0.9.7'den önceki sürümler `clear` gelir gelmez satırı kaldırır): `clear`
     /// ona satırın en az görünme süresi dolunca gider, yeni TV'ye hemen. Arada yeni satır gelirse eski `clear` hiç gitmez.
     func testClearReachesOldTVAppsOnlyAfterTheLineWasReadable() async throws {
@@ -763,6 +769,26 @@ final class SubtitleServerTests: XCTestCase {
         XCTAssertEqual(style.json["backgroundShape"] as? String, "band")
         let unknown = try JSONDecoder().decode(SubtitleStyle.self, from: Data(#"{"backgroundShape":"yeni"}"#.utf8))
         XCTAssertEqual(unknown.backgroundShape, .fit)
+    }
+
+    /// Köşe (#1613): varsayılan ve eski kayıt yuvarlak, köşeli TV'ye "square" gider; tanınmayan değer öbür ayarları sıfırlamaz.
+    func testCornersAreSentAndOldStyleDefaultsToRound() throws {
+        var style = SubtitleStyle(background: 100)
+        XCTAssertEqual(style.corners, .round)
+        XCTAssertEqual(style.json["corners"] as? String, "round")
+        XCTAssertEqual(style.corner(10), 10)
+        style.corners = .square
+        XCTAssertEqual(style.json["corners"] as? String, "square")
+        XCTAssertEqual(style.corner(10), 0)
+        let decoded = try JSONDecoder().decode(SubtitleStyle.self, from: JSONEncoder().encode(style))
+        XCTAssertEqual(decoded.corners, .square)
+        let old = try JSONDecoder().decode(SubtitleStyle.self, from: Data(#"{"fontSize":58,"backgroundShape":"band"}"#.utf8))
+        XCTAssertEqual(old.corners, .round)
+        XCTAssertEqual(old.fontSize, 58)
+        XCTAssertEqual(old.backgroundShape, .band)
+        let unknown = try JSONDecoder().decode(SubtitleStyle.self, from: Data(#"{"fontSize":58,"corners":"yeni"}"#.utf8))
+        XCTAssertEqual(unknown.corners, .round)
+        XCTAssertEqual(unknown.fontSize, 58)
     }
 
     func testDisplayModeIsSavedAndRestored() throws {

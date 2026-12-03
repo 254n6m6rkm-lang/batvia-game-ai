@@ -92,6 +92,10 @@ public sealed class SubtitlePipeline(ITextReader reader, ITextTranslator transla
     private Reading lastOcrReading = Reading.Empty;
     /// <summary>Konuşma değişirken sabit duran görev/HUD satırları (GTA 6).</summary>
     private readonly StickyRows stickyRows = new();
+    /// <summary>Tuş ipucu sayılmış yazılar; simgesiz okunuşları da çevrilmez (#1576). Hat sıfırlanınca unutulmaz.</summary>
+    private readonly LearnedPrompts learnedPrompts = new();
+    /// <summary>Günlüğe son yazılan, hatırlanan ipucu diye atılan satır (her karede yinelenmesin).</summary>
+    private string loggedLearnedPrompt = "";
     /// <summary>Kamerayla kayan yazı (plaka, tabela) altyazı alanına girse de altyazı sayılmaz (SceneMotion).</summary>
     private readonly SceneMotion sceneMotion = new();
     /// <summary>Az önce sahne yazısı sayılıp atılan satırın başka okunuşu altyazı olmaz (SceneTextMemory, #1411).</summary>
@@ -354,8 +358,10 @@ public sealed class SubtitlePipeline(ITextReader reader, ITextTranslator transla
     /// <summary>Doğruysa bu karede okunan blok kaydedilmez (ekranda menü var, altyazı gönderilmiyor).</summary>
     public Func<bool>? EchoPaused { get; init; }
     /// <summary>
-    /// Altyazı alanında konuşan adıyla başlayan bir satır okundu (her okumada). Uygulama ekran yazısı dedektörüne bildirir
-    /// (<see cref="ScreenTextDetector.NoteDialogue"/>): konuşma sürerken menü sayılmaz (#1240). Mac/iPhone ve Android aynı.
+    /// Altyazı alanında konuşan adıyla başlayan bir satır okundu (her okumada) ya da altyazı alanından okunan konuşma
+    /// satırı (<see cref="SilenceWatch.IsSpokenLine"/>, adı olmasa da) çevrilip gönderiliyor. Uygulama ekran yazısı
+    /// dedektörüne bildirir (<see cref="ScreenTextDetector.NoteDialogue"/>): konuşma sürerken menü sayılmaz (#1240).
+    /// Mac/iPhone ve Android aynı.
     /// </summary>
     public Action? DialogueRead { get; init; }
     /// <summary>
@@ -591,10 +597,16 @@ public sealed class SubtitlePipeline(ITextReader reader, ITextTranslator transla
                 Write($"kendi altyazısı: {SubtitleLog.Excerpt(ownText)} karede okundu, yok sayıldı (görüntü kaynağı "
                       + "CouchSubs'ın OBS katmanını da içeriyor; OBS'te Kaynak projektörünü seçin)");
         }
-        var cleaned = seen.WithoutButtonPrompts().WithoutOcrNoise();
+        var cleaned = learnedPrompts.Filter(seen).WithLatinLetters().WithoutOcrNoise();
+        foreach (var prompt in learnedPrompts.Removed)
+        {
+            if (prompt == loggedLearnedPrompt) continue;
+            loggedLearnedPrompt = prompt;
+            Write($"tuş ipucu: {SubtitleLog.Excerpt(prompt)} daha önce tuş ipucu sayılan yazının simgesiz okunuşu, çevrilmiyor");
+        }
         // GTA ekran yazısı (silah adı, plaka, tabela, menü) altyazı değildir; konuşmaya yapışsa da çevrilmez.
         if (DropsScreenText?.Invoke() == true) cleaned = cleaned.WithoutScreenText();
-        var rows = cleaned.JoiningRows().WithoutLeadingMarks();
+        var rows = cleaned.JoiningRows().WithoutLeadingMarks().WithoutRepeatedNames();
         // Sağ alttaki bildirim kartı (#1443) görev/HUD, sahne yazısı ve koyu yazı (kâğıt/tabela) süzgeçlerinden önce
         // ayrılır: altyazı alanı kartı kesse de kartın tamamı kendi yerinde çevrilir (NoticeCard).
         List<(Reading Block, TextBox Card)> cards = [];
@@ -1708,6 +1720,12 @@ public sealed class SubtitlePipeline(ITextReader reader, ITextTranslator transla
                 return;
             }
             var onScreen = request.Number == lineOnScreen;
+            // Ekranda daha eski bir satır geri gelip eski çevirisiyle gösterildi: bu geç sonuç onun üstüne yazmaz.
+            if (!onScreen && lineOnScreen is { } current && current < request.Number)
+            {
+                Write(request, $"{result}, atıldı: önceki satır (#{current}) geri geldi, ekranda");
+                return;
+            }
             // Satır ekrandan çoktan kalktıysa çevirisi sonraki sahnenin üstüne düşmesin.
             if (!onScreen && request.LeftAt is { } left && IsLate(request, now()))
             {
@@ -1852,6 +1870,9 @@ public sealed class SubtitlePipeline(ITextReader reader, ITextTranslator transla
     {
         lock (gate) silence.Sent();
         Own.Record(translation, source, durationMs);
+        // Altyazı alanından okunup çevrilen konuşma satırı (adı olmasa da) ekranda menü olmadığını gösterir: ara sahnede
+        // ekran yazıları bir an menü sanılınca satır bekletilmesin (#1240). Menü etiketi konuşma satırı sayılmaz.
+        if (DialogueRead is { } dialogue && SilenceWatch.IsSpokenLine(source)) dialogue();
         sender.SendSubtitle(translation, durationMs, box, replaces: replaces);
     }
 
