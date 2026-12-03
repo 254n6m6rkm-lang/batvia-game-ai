@@ -263,6 +263,29 @@ public enum ScreenPhoneCard {
         item.translation.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
+    /// Kişi adının (`.contact`) hemen ardından önizleme gelmedi: ad ve araya giren satır ayrı kart olur (`contactSplits`).
+    struct Split: Equatable {
+        var contact: String
+        var next: Role?
+        var nextText: String?
+    }
+
+    /// `layout`'un liste kartı eşlemesindeki bölünmeler (#1654 tanısı, CS-X8XTQS): kişi adının hemen ardından önizleme
+    /// gelmiyorsa ad ve araya giren satır ayrı kart olur; günlükte hangi satırın araya girdiği görünmüyordu. `arrange` ile
+    /// aynı sıra ve süzgeç (`PhoneCardLog` yazar). Windows (ContactSplits) ve Android (contactSplits) aynı.
+    static func contactSplits(_ items: [ScreenTranslation.Item]) -> [Split] {
+        let onPhone = items.filter { $0.phone?.role.inCard == true }.sorted { $0.phone!.spot.top < $1.phone!.spot.top }
+        guard onPhone.contains(where: { !$0.unchanged }) else { return [] }
+        let body = onPhone.filter { $0.phone?.role != .header && !(isCard($0.phone!.role) && $0.unchanged) }
+        var splits: [Split] = []
+        for index in body.indices where body[index].phone?.role == .contact {
+            let next = index + 1 < body.count ? body[index + 1] : nil
+            if next?.phone?.role == .preview { continue }
+            splits.append(Split(contact: body[index].source, next: next?.phone?.role, nextText: next?.source))
+        }
+        return splits
+    }
+
     /// Okunan karede telefon varsa yeri ve eğikliği; akla yatkın olmayan aday (bkz. `GamePhoneTracker.plausible`) yok sayılır.
     /// `near`: açık telefonun son yeri (bulunmuşsa); sıkı arama ıskalarsa orada gevşek doğrulama yapılır.
     public static func phone(in frame: CGImage, near: Handset? = nil) -> Handset? { search(in: frame, near: near).phone }
@@ -713,8 +736,8 @@ public enum ScreenPhoneCard {
     /// telefon tarafındaki kenarında (telefon sağdaysa sağda) üstten alta, telefondaki sırasıyla ve aralarındaki boşlukla
     /// (en çok `stackedGapMax` satır) dizilir; gelen sola, giden sağa yaslı, kişi adı üstte küçük başlık. Yazı boyu `font`
     /// (piksel, en az `stackedMinFont`). Mesajların hepsi alana sığmazsa önce sütun genişler (alanın en çok
-    /// `stackedWideShare`'i), yine sığmazsa yazı `stackedMinFont`'a dek küçülür; yalnız hiçbiri yetmezse yazı verilen boyda
-    /// kalır ve en eski mesajlar düşer. X (26 Kas, beta.104, Windows): saydam pencerede uzun ilk mesaj (dar sütunda 10+
+    /// `stackedWideShare`'i), yine sığmazsa yazı `stackedMinFont`'a dek küçülür; hiçbiri yetmezse en çok mesajı gösteren
+    /// düzen seçilir ve en eski mesajlar düşer. X (26 Kas, beta.104, Windows): saydam pencerede uzun ilk mesaj (dar sütunda 10+
     /// satır) sığmadığı için hiç çizilmiyordu, "en üstteki mesaj çevrilmiyor" sanılıyordu. `width`×`height`: alanın
     /// boyu (piksel); dönen kutular alana oranla (0–1) ve çiziciler hizalı paneli çizer gibi çizer (`PhonePanelAligned`,
     /// Windows `PhonePanelView.Aligned`). Aynı girdi her zaman birebir aynı çıktı (#1279). Windows: `Stacked`, Android: `stacked`.
@@ -723,7 +746,9 @@ public enum ScreenPhoneCard {
         let given = max(stackedMinFont, font)
         let narrow = min(width * stackedShare, given * stackedChars) / width
         let wide = max(narrow, stackedWideShare)
-        // Sığan ilk düzen: verilen boy dar sütunda, geniş sütunda, sonra küçülen yazıyla; hiçbiri sığmazsa ilk düzen.
+        // Sığan ilk düzen: verilen boy dar sütunda, geniş sütunda, sonra küçülen yazıyla; hiçbiri sığmazsa en çok mesajı
+        // gösteren düzen (eşitlikte öndeki). #1616 (Windows, beta.119, 1200x242 alan): 7–11 mesajlık sohbette dar sütun
+        // seçilip 2–3 mesaj çiziliyordu; aynı sohbetin başlıklı/başlıksız okunuşları dar ve geniş sütun arasında gidip geliyordu.
         var tries: [(column: Double, font: Double)] = [(narrow, given)]
         if wide > narrow + 1e-9 { tries.append((wide, given)) }
         var smaller = given
@@ -731,11 +756,13 @@ public enum ScreenPhoneCard {
             smaller = max(stackedMinFont, smaller * 0.9)
             tries.append((wide, smaller))
         }
+        var best: Panel?
         for attempt in tries {
             let result = stackedPanel(panel, width: width, height: height, font: attempt.font, column: attempt.column)
             if result.messages.count == panel.messages.count { return result }
+            if best == nil || result.messages.count > best!.messages.count { best = result }
         }
-        return stackedPanel(panel, width: width, height: height, font: given, column: narrow)
+        return best!
     }
 
     /// Saydam pencerede dizilen sohbet panelinin günlük satırı: alanın boyu (piksel), çizilen ve istenen yazı boyu, sütunun
@@ -753,7 +780,7 @@ public enum ScreenPhoneCard {
             + "\(stacked.messages.count)/\(panel.messages.count) mesaj"
     }
 
-    private static func stackedPanel(_ panel: Panel, width: Double, height: Double, font: Double, column: Double) -> Panel {
+    static func stackedPanel(_ panel: Panel, width: Double, height: Double, font: Double, column: Double) -> Panel {
         // Çiziciler yazı boyunu satır yüksekliğinin 0,85'i alır (`PhonePanelAligned`).
         let line = font / 0.85 / height
         let aspect = width / height

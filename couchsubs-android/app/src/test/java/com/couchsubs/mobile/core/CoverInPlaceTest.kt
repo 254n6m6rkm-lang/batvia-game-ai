@@ -110,7 +110,8 @@ class CoverInPlaceTest {
         val recorder = Recorder()
         val readings = shot.areas.associate { (area, reading) -> area.id to reading }
         var time = 0L
-        val watcher = RegionWatcher({ readings[it.pixels as String] ?: Reading.Empty }, { "çeviri: $it" }, recorder, clock = { time })
+        // Sahte çeviri özgününe benzemez (ters yazı): uzun tek paragrafta "çeviri: …" özgünüyle aynı sayılıp gösterilmiyordu.
+        val watcher = RegionWatcher({ readings[it.pixels as String] ?: Reading.Empty }, { "çeviri: ${it.reversed()}" }, recorder, clock = { time })
         watcher.writesBeside = beside
         val offered = shot.areas.map { (area, _) ->
             val part = crop(shot.image, area.region)
@@ -165,7 +166,8 @@ class CoverInPlaceTest {
             for (items in drawnByArea(plain, false)) {
                 val modes = items.mapNotNull { it.paint?.mode }
                 assertTrue("${shot.id}: $modes", modes.toSet().size <= 1)
-                if (modes.size > 1 && modes.toSet() == setOf(TextPaint.MODE_COVER)) covered++
+                // Kartın kısa satırlara sarılmış açıklaması tek blok (wrappedRun, #1555): okumada tek örtü de sayılır.
+                if (modes.isNotEmpty() && modes.toSet() == setOf(TextPaint.MODE_COVER)) covered++
             }
         }
         // Kartlı okumalar (başlık, açıklama, ayrıntı; görev listesi) yerinde örtülür.
@@ -286,6 +288,19 @@ class CoverInPlaceTest {
             RegionWatcher.inPlaceKinds(listOf(ScreenTextKind.OTHER, ScreenTextKind.OTHER), false))
         assertEquals(listOf(ScreenTextKind.MISSION, ScreenTextKind.OTHER),
             RegionWatcher.inPlaceKinds(listOf(ScreenTextKind.MISSION, ScreenTextKind.OTHER), true))
+    }
+
+    /**
+     * #1606: kullanıcının kendi ek alanında (sabit yer) "TAUNT", "LOCALS" gibi tek sözcüklük istemler "diğer" sayılıyor,
+     * "Menülerde Türkçeyi yanına yaz" kapalıyken de yanına yazılıyordu. Sabit alanda hepsi yerinde örtülür; ayar açıkken
+     * türler korunur, otomatik alandaki sahne yazısı (#1300) değişmez.
+     */
+    @Test
+    fun ownAreaLabelsAreCoveredInPlaceWhenBesideIsOff() {
+        val others = listOf(ScreenTextKind.OTHER, ScreenTextKind.OTHER, ScreenTextKind.OTHER)
+        assertEquals(listOf(null, null, null), RegionWatcher.inPlaceKinds(others, false, fixed = true))
+        assertEquals(others, RegionWatcher.inPlaceKinds(others, true, fixed = true))
+        assertEquals(others, RegionWatcher.inPlaceKinds(others, false, fixed = false))
     }
 
     /**

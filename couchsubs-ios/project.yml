@@ -17,9 +17,9 @@ configFiles:
 settings:
   base:
     SWIFT_VERSION: "5.0"
-    MARKETING_VERSION: "0.1.0"
+    MARKETING_VERSION: "0.2.0"
     CURRENT_PROJECT_VERSION: "1"
-    # Batvia: DEVELOPMENT_TEAM is supplied by the signing build, never by upstream.
+    # Enmera (kuruluş hesabı; Mac uygulamasını imzalayan takım).
     DEVELOPMENT_TEAM: ""
     CODE_SIGN_STYLE: Automatic
     # libchiaki ve bağımlılıkları yalnız arm64 için derleniyor (cihaz ve Apple Silicon simülatörü).
@@ -81,11 +81,6 @@ targets:
       # dosyaları okur).
       - path: Branding/tasarim.json
         buildPhase: resources
-      - path: ../design/yeni-arayuz/reklamlar.json
-        buildPhase: resources
-      - path: ../design/yeni-arayuz/reklam
-        type: folder
-        buildPhase: resources
       - path: Config
         buildPhase: none
     dependencies:
@@ -135,10 +130,10 @@ targets:
         LSApplicationCategoryType: public.app-category.utilities
         # Yalnız standart şifreleme (TLS, Remote Play'in standart AES'i): ihracat beyanı her yüklemede sorulmasın.
         ITSAppUsesNonExemptEncryption: false
-        NSLocalNetworkUsageDescription: CouchSubs connects to your PS5 and TV on the home network to read and send translated subtitles, installs and updates its TV app on your TV, and reaches the local model server (Ollama, LM Studio) on your computer if you choose it.
+        NSLocalNetworkUsageDescription: Batvia Game AI connects to your PS5 and TV on the home network to read and send translated subtitles, installs and updates its TV app on your TV, and reaches the local model server (Ollama, LM Studio) on your computer if you choose it.
         # WebRTC kitaplığı kamera ve mikrofon arayüzlerini içerir; kamera hiç açılmaz. Xbox oyun sesi çalınırken WebRTC ses birimi mikrofon iznini sorabilir; yerel ses parçası olmadığından ses gönderilmez.
-        NSMicrophoneUsageDescription: CouchSubs never records or sends your voice. To play the Xbox game sound on this iPhone, the streaming library opens the audio system, which may ask for microphone access; you can decline and the sound still plays.
-        NSCameraUsageDescription: CouchSubs does not use the camera. The video library used for Xbox streaming includes camera support, which stays off.
+        NSMicrophoneUsageDescription: Batvia Game AI never records or sends your voice. To play the Xbox game sound on this iPhone, the streaming library opens the audio system, which may ask for microphone access; you can decline and the sound still plays.
+        NSCameraUsageDescription: Batvia Game AI does not use the camera. The video library used for Xbox streaming includes camera support, which stays off.
         # Samsung girişi sayfası jetonu bu telefondaki http://localhost:4794'e gönderir; TV'lerle düz HTTP konuşulur.
         NSAppTransportSecurity:
           NSAllowsLocalNetworking: true
@@ -148,6 +143,8 @@ targets:
         UIBackgroundModes: [audio]
         UILaunchScreen: {}
         UIApplicationSupportsIndirectInputEvents: true
+        # iPad'de çoklu görev açık (oyun rehberi, mesajlaşma yanında). Tam ekran zorunlu değil: altyazı ekranı yatay ister,
+        # bölünmüş pencerede iOS bu isteği yok sayar ve ekran pencerenin boyuna göre çizilir (Orientation).
         UIRequiresFullScreen: false
         UISupportedInterfaceOrientations:
           - UIInterfaceOrientationPortrait
@@ -181,14 +178,16 @@ targets:
           - SKAdNetworkIdentifier: n38lu8286q.skadnetwork
     entitlements:
       path: CouchSubs/CouchSubs.entitlements
-      # Initial device test uses manual IP entry until Apple grants multicast permission.
       properties: {}
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.batvia.gameai.ios
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
-        # Yalnız iPhone: iPad'de iPhone uyumluluk kipinde açılır (App Store iPad ekran görüntüsü istemez).
-        TARGETED_DEVICE_FAMILY: "1"
+        # iPhone ve iPad (yerel iPad uygulaması; eskiden iPad'de iPhone uyumluluk kipinde ortada küçük pencere gibi açılıyor,
+        # yatayda sıkışıyordu). iPad'de geniş pencerede ekranlar ortada sınırlı sütunda (Mobile.Layout), dört yön ve çoklu
+        # görev (Split View, Slide Over, Stage Manager) açık: UIRequiresFullScreen false. App Store iPad ekran görüntüsü
+        # ister (13 inç, 2064x2752).
+        TARGETED_DEVICE_FAMILY: "1,2"
         SWIFT_EMIT_LOC_STRINGS: YES
         DEBUG_INFORMATION_FORMAT: dwarf-with-dsym
         # Crashlytics betiği Info.plist'i okur.

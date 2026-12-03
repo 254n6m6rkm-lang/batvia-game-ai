@@ -23,6 +23,10 @@ final class ScreenshotTests: XCTestCase {
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
 
         let main = try await mainModel()
+        // COUCHSUBS_SCREENSHOT_CORNERS=square: Görünüm önizlemesi "Köşeli" köşelerle (önce/sonra karşılaştırması, #1613).
+        if let corners = ProcessInfo.processInfo.environment["COUCHSUBS_SCREENSHOT_CORNERS"].flatMap(SubtitleCorners.init(rawValue:)) {
+            main.settings.style.corners = corners
+        }
         let setup = AppModel(services: FakeServices(), store: MemoryStore(), defaults: .isolated())
         setup.accountId = Data(repeating: 1, count: 8)
         setup.step = .console
@@ -204,6 +208,13 @@ final class ScreenshotTests: XCTestCase {
                 window.close()
             }
             TVSetupStep.preview = nil
+            // "Ekranı Karart" (#1584): siyah pencerenin içeriği ("Tıklayınca ya da bir tuşa basınca açılır").
+            if wanted("karartma") {
+                let window = show(AnyView(ScreenDimView().environmentObject(main)), size: CGSize(width: 960, height: 540), offset: 40, dark: dark)
+                try await Task.sleep(for: .seconds(1))
+                try capture(window).write(to: folder.appendingPathComponent("mac-karartma-\(theme).png"))
+                window.close()
+            }
             if wanted("hakkinda") {
                 let window = show(AnyView(NewAboutView()), size: CGSize(width: 460, height: 560), offset: 40, dark: dark)
                 try await Task.sleep(for: .seconds(1))
@@ -214,6 +225,78 @@ final class ScreenshotTests: XCTestCase {
                 let window = show(AnyView(MenuBarPanel().environmentObject(main)), size: CGSize(width: 340, height: 330), offset: 40, dark: dark)
                 try await Task.sleep(for: .seconds(1))
                 try capture(window).write(to: folder.appendingPathComponent("mac-menu-cubugu-\(theme).png"))
+                window.close()
+            }
+        }
+        windows.forEach { $0.close() }
+    }
+
+    /// Ayarlar › Cihazlar › Görüntü Kaynağı kartı (#1649): PlayStation ve Xbox'ta her kaynak seçiliyken, geniş (720) ve dar
+    /// (420) sütunda, koyu ve açık temada. `COUCHSUBS_KAYNAK` (klasör) verilince çalışır; dosyalar `mac-kaynak-<…>.png`.
+    func testCapturePictureSource() async throws {
+        guard let path = ProcessInfo.processInfo.environment["COUCHSUBS_KAYNAK"] else { throw XCTSkip("COUCHSUBS_KAYNAK verilmedi") }
+        let folder = URL(fileURLWithPath: path, isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let main = try await mainModel()
+        main.isRunning = false
+        let cases: [(String, ConsolePlatform, () -> Void)] = [
+            ("ps-ps5", .playstation, { main.settings.frameSource = .ps5 }),
+            ("ps-remoteplay", .playstation, { main.settings.frameSource = .remotePlayWindow }),
+            ("ps-pencere", .playstation, { main.settings.frameSource = .captureWindow }),
+            ("xbox-xbox", .xbox, { main.settings.xboxFrameSource = .xbox }),
+            ("xbox-pencere", .xbox, { main.settings.xboxFrameSource = .captureWindow }),
+        ]
+        for (theme, dark) in [("koyu", true), ("acik", false)] {
+            for (name, platform, prepare) in cases {
+                main.choosePlatform(platform)
+                prepare()
+                for (width, label) in [(CGFloat(720), "genis"), (CGFloat(420), "dar")] {
+                    let card = ScrollView {
+                        DSCard(scrolls: false) {
+                            DSCardHeader("Picture Source")
+                            Text("Where this computer reads the game picture from.").dsMuted()
+                            if main.isXbox { XboxFrameSourceCard() } else { FrameSourceCard() }
+                        }
+                        .padding(DS.space("l"))
+                    }
+                    .environmentObject(main)
+                    let size = CGSize(width: width + 2 * DS.space("l"), height: 900)
+                    let window = show(AnyView(card.newLook()), size: size, offset: 40, dark: dark)
+                    try await Task.sleep(for: .seconds(1))
+                    try capture(window).write(to: folder.appendingPathComponent("mac-kaynak-\(name)-\(label)-\(theme).png"))
+                    window.close()
+                }
+            }
+        }
+        main.choosePlatform(.playstation)
+        windows.forEach { $0.close() }
+    }
+
+    /// Ayarlar › Okuma › Ekran Yazıları (#1662): Görev ve İpuçları seçiliyken "Tuş ipuçlarını da çevir" açık ve kapalı
+    /// (eski "yalnız görev" ayarı), koyu ve açık temada. `COUCHSUBS_TUS_IPUCU` (klasör) verilince çalışır; dosyalar
+    /// `mac-tus-ipucu-<acik|kapali>-<tema>.png`.
+    func testCaptureButtonPromptsSwitch() async throws {
+        guard let path = ProcessInfo.processInfo.environment["COUCHSUBS_TUS_IPUCU"] else { throw XCTSkip("COUCHSUBS_TUS_IPUCU verilmedi") }
+        let folder = URL(fileURLWithPath: path, isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let main = try await mainModel()
+        main.isRunning = false
+        // Uzun pencere: tek sütunlu Okuma sayfasında Ekran Yazıları kartı okuma alanının altında.
+        let size = CGSize(width: DS.size("windowWidth"), height: 1900)
+        main.settings.settingsLayoutNoticeSeen = true
+        for (theme, dark) in [("koyu", true), ("acik", false)] {
+            for (name, help) in [("acik", true), ("kapali", false)] {
+                main.settings.autoScreenText = true
+                main.settings.gameAreaPresets = true
+                main.settings.screenTextMission = true
+                main.settings.screenTextHelp = help
+                main.settings.screenTextMenus = false
+                main.settings.screenTextOther = false
+                main.showHistory = false
+                main.openSettings(.reading)
+                let window = show(AnyView(RootView().environmentObject(main)), size: size, offset: 0, dark: dark, unconstrained: true)
+                try await Task.sleep(for: .seconds(1.5))
+                try capture(window).write(to: folder.appendingPathComponent("mac-tus-ipucu-\(name)-\(theme).png"))
                 window.close()
             }
         }

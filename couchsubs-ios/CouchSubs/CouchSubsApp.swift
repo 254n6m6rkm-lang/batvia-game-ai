@@ -48,6 +48,9 @@ struct CouchSubsApp: App {
             : Self.demoStore().map { PhoneModel(store: $0, packs: library) } ?? PhoneModel(packs: library)
         // Çeviri sürerken ekran kararmaz: iOS kilitlenen ya da arka plana geçen uygulamayı askıya alır.
         model.keepScreenAwake = { UIApplication.shared.isIdleTimerDisabled = $0 }
+        // "Ekranı Karart" (#1584): parlaklık en aza iner, açılınca eski değerine döner.
+        model.readBrightness = { ScreenBrightness.screen.map { Double($0.brightness) } }
+        model.setBrightness = { value in ScreenBrightness.screen?.brightness = CGFloat(value) }
         // PS5 bağlantısı koptuğunda yerel bildirim (Profil'deki tercih; testlerde kapalı).
         if !testing {
             model.requestNotificationPermission = { ConnectionAlert.requestPermission() }
@@ -98,7 +101,7 @@ struct CouchSubsApp: App {
         model.onGameStarted = { [weak app] in Task { await app?.gameStarted() } }
         _model = StateObject(wrappedValue: model)
         _app = StateObject(wrappedValue: app)
-        _promo = StateObject(wrappedValue: PromoController(enabled: !testing))
+        _promo = StateObject(wrappedValue: PromoController(enabled: false))
     }
 
     /// Tanıtım popup'ı yalnız karşılama, kurulum ve ilk tur bittikten sonra hazırlanır (yeni kullanıcı ilk açılışta görmez).
@@ -126,6 +129,8 @@ struct CouchSubsApp: App {
     var body: some Scene {
         WindowGroup {
             RootView()
+                // "Ekranı Karart" (#1584): her şeyin üstünde tam ekran siyah katman.
+                .overlay { if model.screenDimmed { ScreenDimLayer() } }
                 .environmentObject(model)
                 .environmentObject(app)
                 .environmentObject(promo)
@@ -158,6 +163,9 @@ struct CouchSubsApp: App {
                 wasInBackground = false
                 // Ön plana gelince tanıtım popup'ına bakılır (promo.json en çok günde bir yeniden çekilir).
                 Task { await promo.refresh(setupDone: promoSetupDone) }
+            case .inactive:
+                // Denetim Merkezi, gelen arama, kilit: karartılmış ekran açılır, parlaklık geri gelir (#1584).
+                model.resignedActive()
             case .background:
                 wasInBackground = true
                 BackgroundPiP.shared.enteredBackground()
@@ -188,6 +196,7 @@ enum ConnectionAlert {
         let content = UNMutableNotificationContent()
         content.title = ConsoleText.connectionLost(xbox: xbox)
         content.body = String(localized: "Subtitles stopped. Open CouchSubs to reconnect.")
+        content.body = content.body.replacingOccurrences(of: "CouchSubs", with: "Batvia Game AI")
         content.sound = .default
         // Aynı kimlik: art arda kopmalarda bildirimler birikmez, sonuncusu kalır.
         let request = UNNotificationRequest(identifier: identifier, content: content, trigger: nil)
@@ -208,6 +217,7 @@ enum ConnectionAlert {
         content.body = pipEnabled
             ? String(localized: "The small Picture in Picture window closed, so iPhone paused CouchSubs. Open CouchSubs to continue; it reconnects by itself.")
             : String(localized: "iPhone pauses CouchSubs in the background. Open CouchSubs to continue; it reconnects by itself. To keep translating in a small window, turn on “Keep translating in the background” in Profile.")
+        content.body = content.body.replacingOccurrences(of: "CouchSubs", with: "Batvia Game AI")
         content.sound = .default
         let trigger = UNTimeIntervalNotificationTrigger(timeInterval: pausedDelay, repeats: false)
         UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: pausedIdentifier, content: content, trigger: trigger))
@@ -222,6 +232,7 @@ enum ConnectionAlert {
         let content = UNMutableNotificationContent()
         content.title = String(localized: "TV connection lost")
         content.body = String(localized: "The TV lost the connection while CouchSubs was in the background. Keep CouchSubs open while you play; open it now and it reconnects by itself.")
+        content.body = content.body.replacingOccurrences(of: "CouchSubs", with: "Batvia Game AI")
         content.sound = .default
         UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: tvLostIdentifier, content: content, trigger: nil))
     }
@@ -335,6 +346,8 @@ struct RootView: View {
                 try? await Task.sleep(nanoseconds: 1_500_000_000)
                 await model.startDemo()
             }
+            // COUCHSUBS_LANDSCAPE=1: uygulama yatay açılır (iPad yatay ekran görüntüleri için).
+            if ProcessInfo.processInfo.environment["COUCHSUBS_LANDSCAPE"] == "1" { Orientation.request(.landscape) }
             // COUCHSUBS_SETUP_STEP=hdmi: kurulumun TV girişi adımı (ekran görüntüsü için).
             if ProcessInfo.processInfo.environment["COUCHSUBS_SETUP_STEP"] == "hdmi" {
                 welcomeSeen = true
@@ -359,12 +372,12 @@ struct RootView: View {
         // görünümden sunuluyordu: başka bir ekran sunulmuşken ya da istek değiştiğinde pencere sessizce düşebiliyor,
         // TV'de kod beklerken telefonda onaylanacak bir şey görünmüyordu (TestFlight, 21 Kas).
         .safeAreaInset(edge: .top, spacing: 0) {
-            if let ticket = model.tvPairingRequest { TVPairingBanner(ticket: ticket) }
+            if let ticket = model.tvPairingRequest, !Self.screenshotMode { TVPairingBanner(ticket: ticket) }
         }
         .animation(.easeOut(duration: 0.2), value: model.tvPairingRequest)
         .task(id: model.tvPairingRequest?.id) {
             // Pencere o an açılamıyorsa (uygulama önde değil, başka bir pencere kapanıyor) açılana kadar yeniden denenir.
-            while !Task.isCancelled {
+            while !Task.isCancelled && !Self.screenshotMode {
                 pairingPrompt.show(model.tvPairingRequest) { ticket, accept in model.resolveTVPairing(ticket, accept: accept) }
                 guard model.tvPairingRequest != nil else { return }
                 try? await Task.sleep(for: .seconds(1))
@@ -381,6 +394,16 @@ struct RootView: View {
         .toggleStyle(DSToggleStyle())
         // Yazılar Dinamik Yazı'yla büyür; en büyük erişilebilirlik boylarında karolar taşmasın diye üst sınır.
         .dynamicTypeSize(...DynamicTypeSize.accessibility2)
+    }
+
+    /// Ekran görüntüsü kipi (yalnız hata ayıklama derlemesinde COUCHSUBS_DEMO=1): aynı ağdaki gerçek bir TV'nin eşleştirme
+    /// isteği görüntünün üstünde pencere açmaz.
+    private static var screenshotMode: Bool {
+        #if DEBUG
+        ProcessInfo.processInfo.environment["COUCHSUBS_DEMO"] == "1"
+        #else
+        false
+        #endif
     }
 
     private func finishWelcome() {

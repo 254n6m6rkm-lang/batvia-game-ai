@@ -367,7 +367,9 @@ object TextPainter {
             rgb[p + 1] = (c shr 8).toByte()
             rgb[p + 2] = c.toByte()
         }
-        return "data:image/png;base64," + java.util.Base64.getEncoder().encodeToString(ButtonIcons.pngRgb(rgb, ow, oh))
+        // Eksik ya da bozuk PNG gönderilmez: TV'de bozuk resim simgesi olarak görünür (#1654).
+        val png = ButtonIcons.pngRgb(rgb, ow, oh).takeIf(ButtonIcons::isPng) ?: return null
+        return ButtonIcons.PNG_DATA_PREFIX + java.util.Base64.getEncoder().encodeToString(png)
     }
 
     /**
@@ -1194,6 +1196,14 @@ object TextPainter {
                 used.add(Box(s.l, s.t, s.r, s.b))
                 break
             }
+        }
+        // Liste tek yerleşimle çizilir (#1606): bir satırına hiçbir yanda yer bulunamazsa (o satır örtülecekse) listenin
+        // bütün satırları örtülür. Eskiden GTA 6 istem sütununda "TAUNT" ve "LOCALS" yanına yazılıyor, yanında yer
+        // bulunamayan "GREET" yerinde örtülüyordu. Mac (TextPaint.swift) ve Windows (TextPaint.cs) aynı.
+        for (list in lists) {
+            val members = list.first.filter { rooms[it] != null && it !in boxed }
+            if (members.size < 2 || members.all { result[it].mode == TextPaint.MODE_BESIDE }) continue
+            for (m in members) result[m] = result[m].copy(mode = TextPaint.MODE_COVER, spot = null, spotRoom = null)
         }
         // Çakışma: yanına yazılan Türkçenin uzayabileceği alan (spotRoom) başka bir Türkçenin alanına ya da ikiz kutuya
         // binerse alan aradaki çizgide kesilir (Türkçeler birbirine yaslanmaz). Türkçenin kendi yeri binerse (yerleşim

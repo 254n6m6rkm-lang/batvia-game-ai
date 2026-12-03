@@ -23,15 +23,18 @@ mkdir -p "$OUT/samsung-ca" "$CACHE"
 # Build off to the side: a failed ZIP must not truncate the last good WGT
 # already bundled in a reused Xcode output directory.
 SAMSUNG_STAGE=$(mktemp "$OUT/.couchsubs-samsung-XXXXXX")
-trap 'rm -f "$SAMSUNG_STAGE"' EXIT
-"$PY" - "$ROOT" "$SAMSUNG_STAGE" <<'PYEOF'
+ICON_STAGE=$(mktemp -d "$OUT/.batvia-icons-XXXXXX")
+trap 'rm -f "$SAMSUNG_STAGE"; rm -rf "$ICON_STAGE"' EXIT
+/usr/bin/sips -s format png -z 256 256 "$ROOT/couchsubs-ios/CouchSubs/Assets.xcassets/Logo.imageset/batvia-logo.jpg" --out "$ICON_STAGE/icon.png" >/dev/null
+"$PY" - "$ROOT" "$SAMSUNG_STAGE" "$ICON_STAGE/icon.png" <<'PYEOF'
 import sys, zipfile
-root, dst = sys.argv[1], sys.argv[2]
+root, dst, icon = sys.argv[1:4]
 web, tizen = root + '/tv-webos/', root + '/tv-tizen/'
 files = [(web + n, n) for n in ['app.js', 'i18n.js', 'config.js', 'style.css', 'largeIcon.png',
                                  'fonts/BarlowCondensed-Medium.ttf', 'fonts/BarlowCondensed-Bold.ttf', 'fonts/OFL.txt']]
 files.append((web + 'icon.png', 'panel-icon.png'))
 files += [(tizen + n, n) for n in ['platform.js', 'config.xml', 'icon.png']]
+files = [(icon if name in ('icon.png', 'panel-icon.png', 'largeIcon.png') else path, name) for path, name in files]
 with open(web + 'index.html', encoding='utf-8') as f:
     lines = []
     for line in f.read().split('\n'):
@@ -45,10 +48,18 @@ with zipfile.ZipFile(dst, 'w', zipfile.ZIP_STORED) as z:
     for path, name in sorted(files, key=lambda item: item[1]):
         info = zipfile.ZipInfo(name, (1980, 1, 1, 0, 0, 0))
         with open(path, 'rb') as f:
-            z.writestr(info, f.read())
-    z.writestr(zipfile.ZipInfo('index.html', (1980, 1, 1, 0, 0, 0)), '\n'.join(lines).encode('utf-8'))
+            data = f.read()
+        if name == 'config.xml':
+            data = data.replace(b'id="CouchSubsT.CouchSubs" package="CouchSubsT"', b'id="BatviaGame.BatviaGame" package="BatviaGame"')
+            data = data.replace(b'<name>CouchSubs</name>', b'<name>Batvia Game AI</name>')
+            data = data.replace(b'id="https://github.com/yorulmazsinan/couchsubs"', b'id="https://github.com/254n6m6rkm-lang/batvia-game-ai"')
+        elif name == 'i18n.js':
+            data = data.replace(b'CouchSubs', b'Batvia Game AI')
+        z.writestr(info, data)
+    z.writestr(zipfile.ZipInfo('index.html', (1980, 1, 1, 0, 0, 0)), '\n'.join(lines).replace('<title>CouchSubs</title>', '<title>Batvia Game AI</title>').encode('utf-8'))
 PYEOF
 mv -f "$SAMSUNG_STAGE" "$OUT/couchsubs-samsung.wgt"
+rm -rf "$ICON_STAGE"
 trap - EXIT
 cp "$ROOT"/couchsubs-android/app/src/main/resources/samsung-ca/*.pem "$OUT/samsung-ca/"
 # XML attributes are unordered; use the same parser as check-tv-packages.py.

@@ -34,7 +34,11 @@ private final class FakeServices: PhoneServices {
 
     func discoverConsoles() async -> [ConsoleInfo] { [ConsoleInfo(host: "192.168.1.20", name: "PS5", isAwake: true)] }
     func accountId(fromRedirect url: URL) async throws -> Data { Data([1, 2, 3]) }
-    func register(host: String, accountId: Data, pin: UInt32) async throws -> RegisteredConsole { try registerResult.get() }
+    var registeredTarget: Int??
+    func register(host: String, accountId: Data, pin: UInt32, target: Int?) async throws -> RegisteredConsole {
+        registeredTarget = .some(target)
+        return try registerResult.get()
+    }
     /// Ağda bulunan TV'ler ve yanıt vermeyen adresler (gerçek ağa çıkılmaz).
     var tvs: [LGTV] = []
     var silentHosts: Set<String> = []
@@ -308,6 +312,51 @@ final class PhoneModelTests: XCTestCase {
         XCTAssertFalse(model.isRunning)
         XCTAssertTrue(services.stream.stopped)
         XCTAssertEqual(awake, [true, false])
+    }
+
+    /// "Ekranı Karart" (#1584): parlaklık saklanır ve en aza iner; dokununca, arka plana geçince, çeviri durunca eski değer
+    /// geri gelir. Altyazı bu telefonda gösterilirken kararmaz; "Çeviri Başlayınca" açıksa görüntü gelince kendiliğinden kararır.
+    func testDimScreenRestoresBrightness() async throws {
+        let model = makeModel()
+        var brightness = 0.8
+        var writes: [Double] = []
+        model.readBrightness = { brightness }
+        model.setBrightness = { brightness = $0; writes.append($0) }
+        try await model.completePSNLogin(redirect: URL(string: "https://example.com")!)
+        try await model.register(host: "192.168.1.20", pin: "12345678")
+        model.dimScreen()
+        XCTAssertFalse(model.screenDimmed)
+        model.settings.output = .computer
+        await model.start()
+        // Altyazı bu telefonun ekranında: karartma yok.
+        XCTAssertFalse(model.canDimScreen)
+        model.dimScreen()
+        XCTAssertFalse(model.screenDimmed)
+        model.stop()
+
+        // OBS: altyazı telefonda değil, TV de gerekmez.
+        model.settings.output = .obs
+        model.settings.dimScreenOnStart = true
+        await model.start()
+        XCTAssertTrue(model.isRunning)
+        services.stream.onState?(.streaming)
+        for _ in 0..<100 where !model.screenDimmed { try await Task.sleep(nanoseconds: 10_000_000) }
+        XCTAssertTrue(model.screenDimmed)
+        XCTAssertEqual(brightness, ScreenDimmer.dimmedBrightness)
+        model.wakeScreen(.touch)
+        XCTAssertFalse(model.screenDimmed)
+        XCTAssertEqual(brightness, 0.8)
+        model.dimScreen()
+        XCTAssertTrue(model.screenDimmed)
+        model.enteredBackground()
+        XCTAssertFalse(model.screenDimmed)
+        XCTAssertEqual(brightness, 0.8)
+        model.becameActive(afterBackground: false)
+        model.dimScreen()
+        model.stop()
+        XCTAssertFalse(model.screenDimmed)
+        XCTAssertEqual(brightness, 0.8)
+        XCTAssertEqual(writes, [0, 0.8, 0, 0.8, 0, 0.8])
     }
 
     /// Denetim Merkezi ya da bildirimden dönmek bağlı PS5 oturumunu kapatıp açmaz; arka plandan dönmek yeniler.

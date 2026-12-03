@@ -3,6 +3,16 @@ name: Batvia iOS - build check
 
 on:
   workflow_dispatch:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'couchsubs-ios/**'
+      - 'core/**'
+      - 'tv-tizen/**'
+      - 'tv-webos/**'
+      - 'server/batvia-ai/**'
+      - 'scripts/ios-tv-packages.sh'
+      - '.github/workflows/batvia-ios-check.yml'
 
 permissions:
   contents: read
@@ -19,6 +29,9 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+
+      - name: Check Batvia server syntax
+        run: node --check server/batvia-ai/server.mjs
 
       - name: Fetch Chiaki
         run: git submodule update --init --depth 1 third-party/chiaki-ng
@@ -76,4 +89,5 @@ jobs:
       - name: Verify Samsung TV package
         run: |
           test -s "$RUNNER_TEMP/dd-ios/Build/Products/Release-iphoneos/CouchSubs.app/tv/couchsubs-samsung.wgt"
-          echo "iOS app compiled and Samsung TV package present. This build is unsigned and cannot be installed."
+          python3 -c 'import sys, zipfile, xml.etree.ElementTree as ET; z=zipfile.ZipFile(sys.argv[1]); a=ET.fromstring(z.read("config.xml")).find("{http://tizen.org/ns/widgets}application"); assert a is not None and a.get("id") == "BatviaGame.BatviaGame" and a.get("package") == "BatviaGame"' "$RUNNER_TEMP/dd-ios/Build/Products/Release-iphoneos/CouchSubs.app/tv/couchsubs-samsung.wgt"
+          echo "iOS app compiled and separate Batvia Samsung TV package verified. This build is unsigned."

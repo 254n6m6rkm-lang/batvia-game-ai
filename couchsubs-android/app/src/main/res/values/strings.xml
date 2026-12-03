@@ -16,6 +16,7 @@
     
     <string name="phase_preparing">Hazırlanıyor…</string>
     <string name="phase_connecting">PS5\'e bağlanılıyor…</string>
+    <string name="phase_connecting_xbox">Xbox\'a bağlanılıyor…</string>
     <string name="connecting_hint_waking">PS5 dinlenme modundan uyandırılıyor. Bu bir dakikayı bulabilir.</string>
     <string name="connecting_hint_opening">PS5 yanıt verdi ama bağlantı uzun sürüyor. Bağlanmazsa çeviriyi durdurup yeniden başlatın.</string>
     <string name="connecting_hint_no_answer">PS5 yanıt vermiyor. Açık ve bu cihazla aynı ağda olduğundan emin olun.</string>
@@ -111,6 +112,9 @@
     <string name="pair_body">PS5\'te ikinci hesapla Ayarlar › Sistem › Uzaktan Oynatma › Cihazı Eşle\'yi seç, ekrandaki kodu yaz. PS4\'te: ikinci hesapla Ayarlar › Uzaktan Oynatma Bağlantısı Ayarları › Cihaz Ekle.</string>
     <string name="pair_searching">PS5 / PS4 aranıyor…</string>
     <string name="pair_address">PS5 / PS4 adresi (ör. 192.168.1.20)</string>
+    <string name="pair_kind">Konsol türü</string>
+    <string name="pair_kind_auto">Otomatik</string>
+    <string name="pair_kind_note">Otomatik\'te adres sorulur; yanıt gelmezse PS5 ve PS4 ikisi de denenir.</string>
     <string name="pair_code">Eşleme kodu</string>
     <string name="pair_button">Eşle</string>
     <string name="pair_working">PS5\'e bağlanılıyor (en çok 30 sn)…</string>
@@ -393,6 +397,10 @@
     <string name="settings_background_area">Arka plan alanı</string>
     <string name="settings_background_fit">Yazı kadar</string>
     <string name="settings_background_band">Tam genişlik bant</string>
+    <string name="settings_corners">Köşe</string>
+    <string name="settings_corners_round">Yuvarlak</string>
+    <string name="settings_corners_square">Köşeli</string>
+    <string name="settings_corners_note">Köşeli: oyunun kendi altyazı zemini gibi sivri köşeler.</string>
     <string name="settings_background_note">Tam genişlik bant İngilizce altyazının yanlarını da örter.</string>
     <string name="settings_placement">TV\'de altyazının yeri</string>
     <string name="settings_placement_cover">Örtsün</string>
@@ -971,6 +979,8 @@
     <string name="ss_all">Tümü</string>
     <string name="ss_st_off_note">Yalnız altyazılar çevrilir.</string>
     <string name="ss_st_mission_note">Ekrandaki görev ve yardım kutuları da çevrilir.</string>
+    <string name="ss_st_button_prompts">Tuş ipuçlarını da çevir</string>
+    <string name="ss_st_button_prompts_note">Kapalıyken İşaret Ekle, Hedef Belirle gibi tuş çubukları, sekme adları ve yardım kutuları çevrilmez; görev kartları çevrilir.</string>
     <string name="ss_st_all_note">Menüler ve ekrandaki öteki bütün yazılar da çevrilir.</string>
     <string name="ss_st_custom_note">Eski yazı türü seçiminiz korunuyor. Değiştirmek için yukarıdan birini seçin.</string>
     <string name="ss_st_full_note">Okuma alanı Tam Ekran\'ken çalışmaz; açmak için yukarıdan Alt\'ı seçin.</string>
@@ -1016,4 +1026,9 @@
     <string name="ss_other_engine">Diğer Motor</string>
     <string name="ss_other_engine_note">Kendi anahtarınızla OpenAI, Claude ya da DeepSeek.</string>
     <string name="ss_placement_note">TV\'de ve OBS\'te Türkçe satırın İngilizce altyazıya göre yeri.</string>
+    <string name="dim_screen">Ekranı Karart</string>
+    <string name="dim_screen_hint">Dokununca açılır</string>
+    <string name="ss_screen">Ekran</string>
+    <string name="set_dim_on_start">Çeviri Başlayınca Ekranı Karart</string>
+    <string name="set_dim_on_start_note">Çeviri siyah ekranda sürer: pil tasarrufu sağlar, karanlık odada ışık yapmaz. Ekranı geri getirmek için dokunun, tıklayın ya da bir tuşa basın.</string>
 </resources>

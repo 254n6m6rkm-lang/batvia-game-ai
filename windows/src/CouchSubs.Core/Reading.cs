@@ -129,6 +129,21 @@ public sealed class Reading
         new(Lines.Select(line => line with { Text = OcrNoise.WithoutLeadingMark(line.Text) }));
 
     /// <summary>
+    /// Latin satırda Latin harfin yerine okunan Kiril/Yunan harfler (<see cref="LatinLookalikes.Fold"/>) ve yazı tanımanın
+    /// harf hataları ("Fuck you'", "VVERE", "-r HE", "Y o!"; <see cref="OcrLetters.Repair"/>, #1576) düzeltilmiş hali.
+    /// Altyazı hattı okumanın başında uygular (Mac: Reading.withLatinLetters, Android: Reading.withLatinLetters).
+    /// </summary>
+    public Reading WithLatinLetters() =>
+        new(Lines.Select(line => line with { Text = OcrLetters.Repair(LatinLookalikes.Fold(line.Text)) }));
+
+    /// <summary>
+    /// İki kez okunan konuşan adı teke inmiş hali (<see cref="SpeakerPrefix.CollapsingRepeatedName"/>). Renkli ad ayrı parça
+    /// okunup <see cref="JoiningRows"/> ile cümleye katılabildiğinden altyazı hattı birleşmiş satırlara uygular.
+    /// </summary>
+    public Reading WithoutRepeatedNames() =>
+        new(Lines.Select(line => line with { Text = SpeakerPrefix.CollapsingRepeatedName(line.Text) }));
+
+    /// <summary>
     /// Aynı satırda yan yana okunan parçalar soldan sağa tek satır olur. Renkli konuşan adını ("Arthur:", RDR2) yazı
     /// tanıma cümleden ayrı okuyabiliyor; parçalar yalnız üst kenarlarına göre dizilince ad cümlenin sonuna düşüyor ya da
     /// ayrı blok sayılıp atılıyordu. Yatayda aralarında en çok <see cref="RowGap"/> (alan genişliğine oranla) olan
@@ -754,8 +769,19 @@ public static class ButtonPrompts
         if (Verbs.Contains(first) && tokens.Count is >= 2 and <= 10 &&
             (Buttons.Contains(tokens[1]) || Lookalikes.Contains(tokens[1])))
             return true;
-        return IsIconPrompt(tokens, line) || IsGlyphPrompt(line) || IsGlyphBar(line);
+        return IsIconPrompt(tokens, line) || IsGlyphPrompt(line) || IsGlyphBar(line) || IsColonGlyphPrompt(line);
     }
+
+    private static readonly System.Text.RegularExpressions.Regex ColonGlyph =
+        new(@"^[^\s:]\s*:\s*\p{Lu}[\p{Lu}'’\-]+(?:\s+\p{Lu}[\p{Lu}'’\-]*){0,5}$", System.Text.RegularExpressions.RegexOptions.Compiled);
+
+    /// <summary>
+    /// Mortal Shell II (#1576, beta.121): "◯ : SPEAK WITH DAISY" ipucunda tuş simgesi tek karakter okunuyor ("O :SPEAK WITH
+    /// DAISY", "e: SPEAK WITH BASIL", "e: LISTEN") ve satır altyazı gibi çevriliyordu. Tek karakterlik simge, iki nokta ve
+    /// en çok altı BÜYÜK HARFLİ sözcük (cümle sonu noktalaması yok) tuş ipucudur. Konuşan adı en az iki harflidir, dokunulmaz
+    /// (Mac: ButtonPrompts.isColonGlyphPrompt, Android: isColonGlyphPrompt).
+    /// </summary>
+    internal static bool IsColonGlyphPrompt(string line) => ColonGlyph.IsMatch(line.Trim());
 
     /// <summary>
     /// Lies of P (#1576, beta.117): tuş çubuğunda simgeler satırın ortasında da durur; yazı tanıma onları ayraçlı harf/rakam
@@ -817,6 +843,9 @@ public static class ButtonPrompts
     /// ✕/○ benzeri ("X'", "8", "0", "o") ya da çubuk/yön tuşu harfi ("R Scroll", "L"). Artikel "A", "I" ve öteki tek
     /// rakamlar ("1 can do that": I okunuşu) kalıntı sayılmaz (Mac: ButtonPrompts.isGlyphRemnant).
     /// </summary>
+    /// <summary>Sözcük kumanda düğmesinin adı ya da simgesi mi ("R2", "✕", "(L1)").</summary>
+    internal static bool IsButtonName(string token) => Buttons.Contains(token.Trim(Brackets));
+
     internal static bool IsGlyphRemnant(string token)
     {
         var bracketed = token.IndexOfAny(Brackets) >= 0;

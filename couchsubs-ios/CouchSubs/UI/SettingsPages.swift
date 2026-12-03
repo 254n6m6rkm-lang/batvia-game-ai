@@ -404,6 +404,13 @@ private struct ReadingPage: View {
                 if choice == .custom {
                     CustomChoiceNote(hint: "Your earlier choice of text types is kept. Pick one above to change it.")
                 }
+                // Görev ve İpuçları'nın alt anahtarı (#1662; `screenTextHelp`): kapalıyken tuş çubukları, sekme adları ve
+                // yardım kutuları çevrilmez, görev kartı çevrilir. Mac, Windows ve Android'de aynı yerde.
+                if choice == .missionAndHelp {
+                    SettingSwitch(title: "Translate button prompts too",
+                                  subtitle: "When off, button bars like Add Marker and Set Destination, tab names and help boxes are not translated; objective cards still are.",
+                                  isOn: $model.settings.translatesButtonPrompts)
+                }
                 // Okuma alanı Tam ekranken otomatik ekran yazısı çalışmaz (`extraAreasPausedByFullScreen`; #1385).
                 if choice != .off, model.settings.extraAreasPausedByFullScreen {
                     Text("Doesn't work while the reading area is Full Screen; pick Bottom above to turn it on.")
@@ -528,6 +535,13 @@ private struct AppPage: View {
             SettingUnit(title: "Theme", hint: "The colors of the app's screens.") {
                 DSTabs(selection: $model.settings.appearance, items: [(AppAppearance.dark, "Dark"), (.light, "Light"), (.system, "System")])
             }
+        }
+        // "Ekranı Karart" (#1584): görüntü ilk geldiğinde ekran kendiliğinden kararır (Mac, Windows, Android ile aynı).
+        Tile(spacing: 0) {
+            SectionTitle("Screen").padding(.top, Mobile.Space.gap)
+            toggleRow("Dim the Screen When Translation Starts",
+                      "Translation keeps running on a black screen: it saves battery and doesn't light up a dark room. Touch the screen, click or press a key to bring it back.",
+                      isOn: $model.settings.dimScreenOnStart)
         }
         // Bildirimler ve arka planda sürdürme telefona özgü (masaüstü uygulaması arka planda zaten sürer).
         Tile(spacing: 0) {
@@ -710,7 +724,7 @@ struct PhoneSubtitlePreview: View {
                         .background((SubtitlePalette.color(style.backgroundColor) ?? .black)
                                         .opacity(OverlayCover.boxOpacity(background: style.background, covering: style.placement == .cover,
                                                                          current: index == lines.count - 1)),
-                                    in: RoundedRectangle(cornerRadius: DS.radius("small")))
+                                    in: RoundedRectangle(cornerRadius: style.corner(DS.radius("small"))))
                         .shadow(color: style.background == 0 ? .black.opacity(0.85) : .clear, radius: 1.5, y: 1)
                 }
             }
@@ -775,6 +789,7 @@ private struct SubtitleLookTiles: View {
             .onChange(of: size) { value in update { $0.fontSize = SubtitlePalette.fontSize(Int(value.rounded())) } }
             backgroundSection
             darknessSection
+            cornersSection
             textSection
             SettingSwitch(title: "Bold Text", subtitle: "Thicker letters are easier to read from afar.", isOn: $model.settings.style.bold)
         }
@@ -833,6 +848,17 @@ private struct SubtitleLookTiles: View {
             DSTabs(selection: level, items: [(Int?.some(45), "Low"), (Int?.some(75), "Medium"), (Int?.some(100), "Full")])
                 .disabled(style.background == 0)
                 .opacity(style.background == 0 ? 0.5 : 1)
+        }
+    }
+
+    /// Köşe (#1613): Yuvarlak (varsayılan) ya da Köşeli; TV, telefon, bilgisayar penceresi ve OBS aynı kutuyu çizer (Mac ile aynı).
+    private var cornersSection: some View {
+        let corners = Binding<SubtitleCorners>(get: { model.settings.style.corners }, set: { value in
+            update { $0.corners = value }
+            model.sendTestSubtitle()
+        })
+        return SettingUnit(title: "Corners", hint: "Square: sharp corners, like the game's own subtitle background.") {
+            DSTabs(selection: corners, items: [(SubtitleCorners.round, "Rounded"), (.square, "Square")])
         }
     }
 

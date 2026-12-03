@@ -179,6 +179,61 @@ final class RegionWatcherTests: XCTestCase {
         XCTAssertTrue(server.sent.allSatisfy { $0.text.isEmpty })
     }
 
+    /// Alanın satırları kırpılan görüntünün genişliğine göre (her alan başka genişlikte).
+    private final class AreaReader: TextReader, @unchecked Sendable {
+        var lines: [Int: [TextLine]] = [:]
+        func read(_ image: CGImage) throws -> String { "" }
+        func read(_ image: CGImage, deep: Bool) throws -> String { "" }
+        func readLines(_ image: CGImage, deep: Bool) throws -> Reading { Reading(lines: lines[image.width] ?? []) }
+    }
+
+    /// Konsolun Türkçe arayüzü (#1576, Windows beta.120 günlüğü 09:18:28): PS5'in Türkçe ana ekranında oyun kartlarının
+    /// İngilizce logoları ("share factory", "PLAYROOM") ayrı alandan okunup çevriliyor, ikiz kutuları ana ekranın öğelerini
+    /// örtüyordu. Ekranda Türkçe arayüz satırları ("Oyunlar", "Tek Oyunculu", "Kaldığınız yerden devam edin") görülünce
+    /// önceden çizilen kutu kalkar, logolar çevrilmez; oyuna dönünce ekran yazısı yeniden çevrilir.
+    func testTurkishConsoleScreenIsNotTranslatedAndClearsDrawnBoxes() async {
+        let reader = AreaReader(), translator = Translator(), server = Server()
+        let watcher = RegionWatcher(reader: reader, translator: translator, server: server)
+        let tiles = ExtraArea(id: "auto-1", name: "Screen text", region: CropRegion(top: 0.4, bottom: 0.6, left: 0.0, right: 0.5))
+        let tabs = ExtraArea(id: "auto-2", name: "Screen text", region: CropRegion(top: 0.0, bottom: 0.1, left: 0.0, right: 0.25))
+        let card = ExtraArea(id: "auto-3", name: "Screen text", region: CropRegion(top: 0.7, bottom: 0.9, left: 0.0, right: 0.75))
+        let hint = ExtraArea(id: "auto-4", name: "Screen text", region: CropRegion(top: 0.1, bottom: 0.3, left: 0.0, right: 0.9))
+        reader.lines[160] = [at("share factory", 0.05, 0.3, 0.45, 0.5), at("PLAYROOM", 0.55, 0.3, 0.95, 0.5)]
+        reader.lines[80] = [line("Oyunlar")]
+        reader.lines[240] = [at("Tek Oyunculu", 0.05, 0.1, 0.5, 0.3), at("Kaldiölrmz yerden devam edin", 0.05, 0.6, 0.9, 0.8)]
+        reader.lines[288] = [line("Use the notebook to set your next destination.")]
+        // Logo alanı Türkçe satırlardan önce okundu: çevrilip çizildi (bugünkü davranış).
+        for _ in 0..<2 { await watcher.pass(frame(10), areas: [tiles]) }
+        XCTAssertFalse(translator.calls.isEmpty)
+        XCTAssertTrue(server.sent.contains { $0.id == "auto-1" && !$0.text.isEmpty })
+        let before = translator.calls.count
+        // Türkçe ana ekranın satırları da okununca ekran konsolun arayüzüdür: logo kutusu kalkar, hiçbir yazı çevrilmez.
+        for _ in 0..<3 { await watcher.pass(frame(20), areas: [tiles, tabs, card]) }
+        XCTAssertTrue(watcher.consoleScreen)
+        XCTAssertEqual(translator.calls.count, before)
+        XCTAssertEqual(server.sent.last { $0.id == "auto-1" }?.text, "")
+        XCTAssertFalse(server.sent.contains { $0.id != "auto-1" && !$0.text.isEmpty })
+        // Oyuna dönüldü: Türkçe arayüz satırları gitti, oyunun ipucu yeniden çevrilir (çizimi ekran kilidine kalır).
+        for _ in 0..<2 { await watcher.pass(frame(30), areas: [hint]) }
+        XCTAssertFalse(watcher.consoleScreen)
+        XCTAssertEqual(translator.calls.last, "Use the notebook to set your next destination.")
+    }
+
+    /// PS5'in oyun sırasındaki Türkçe bildirimi ("…, Uzaktan Oynama'yı kullanarak bağlandı.") oyunun ekran yazısını
+    /// durdurmaz (#1576).
+    func testConsoleNoticeInGameDoesNotStopScreenText() async {
+        let reader = AreaReader(), translator = Translator(), server = Server()
+        let watcher = RegionWatcher(reader: reader, translator: translator, server: server)
+        let notice = ExtraArea(id: "auto-1", name: "Screen text", region: CropRegion(top: 0.0, bottom: 0.2, left: 0.5, right: 1.0))
+        let menu = ExtraArea(id: "auto-2", name: "Screen text", region: CropRegion(top: 0.4, bottom: 0.8, left: 0.0, right: 0.25))
+        reader.lines[160] = [at("Arda Çelikkaya gtasever,", 0.05, 0.1, 0.9, 0.4),
+                             at("Uzaktan Oynama'yı kullanarak bağlandı.", 0.05, 0.5, 0.9, 0.8)]
+        reader.lines[80] = [line("Restart Mission")]
+        for _ in 0..<2 { await watcher.pass(frame(10), areas: [notice, menu]) }
+        XCTAssertFalse(watcher.consoleScreen)
+        XCTAssertTrue(translator.calls.contains("Restart Mission"))
+    }
+
     /// PS5'in Türkçe menüsü Türkçe harfleri düzleşmiş okunur ("Yeni ayllk oyunlarl kesfedin"): zaten Türkçedir, motora
     /// gitmez, yanına çizilmez (#1443).
     func testFoldedTurkishMenuIsNotTranslated() async {
@@ -589,11 +644,14 @@ final class RegionWatcherTests: XCTestCase {
         await watcher.pass(frame(shade), areas: [quest])
     }
 
-    func testCommandGlossaryRespectsLanguagePackPriorityAndCache() async {
-        let scenarios: [(Bool, String?, String, [String])] = [
-            (true, nil, "Aç", []), (true, "Menüyü aç", "Menüyü aç", []), (false, nil, "TR: OPEN", ["OPEN"])
+    /// Tuş çubuğu komutu sözlükten, paketten önce (#1606: GTA 6 paketi "SCRUB"u diyalogdaki "Scrub..." satırından "Ezik..."
+    /// diye çeviriyordu); sözlük kapalıyken paket, o da yoksa motor. Çeviri önbellekten tekrar kullanılır.
+    func testCommandGlossaryPrecedesLanguagePackAndCache() async {
+        let scenarios: [(Bool, String?, String, [String], Int)] = [
+            (true, nil, "Aç", [], 0), (true, "Menüyü aç", "Aç", [], 0), (false, "Menüyü aç", "Menüyü aç", [], 1),
+            (false, nil, "TR: OPEN", ["OPEN"], 1),
         ]
-        for (enabled, packText, expected, calls) in scenarios {
+        for (enabled, packText, expected, calls, expectedLookups) in scenarios {
             let reader = Reader(), translator = Translator(), server = Server()
             let watcher = RegionWatcher(reader: reader, translator: translator, server: server)
             watcher.translatesUiCommands = enabled
@@ -607,8 +665,40 @@ final class RegionWatcherTests: XCTestCase {
             await show(watcher, reader, "OPEN", 10)
             XCTAssertEqual(server.sent.map(\.text), [expected, "", expected])
             XCTAssertEqual(translator.calls, calls)
-            XCTAssertEqual(lookups, 1)
+            XCTAssertEqual(lookups, expectedLookups)
         }
+    }
+
+    /// Kendi ek alan haritanın yazısını okuyunca (#1385) harita sayılır ve bu `mapTextHoldMs` boyunca sürer: aynı ekranın
+    /// öbür kendi alanları da ikiz kutu çizmez. Windows ve Android aynı.
+    func testOwnAreaReadingTheMapHoldsTheMapLayout() {
+        var clock = 0
+        let watcher = RegionWatcher(reader: Reader(), translator: Translator(), server: Server(), clock: { clock })
+        XCTAssertFalse(watcher.mapText(["SCRUB \u{FFFC}", "LEAVE \u{FFFC}"]))
+        XCTAssertTrue(watcher.mapText(["STORY", "Earn Cash", "OPTIONAL"]))
+        clock = RegionWatcher.mapTextHoldMs
+        XCTAssertTrue(watcher.mapText(["Take a Vehicle to Moses"]))
+        clock = RegionWatcher.mapTextHoldMs + 1
+        XCTAssertFalse(watcher.mapText(["Take a Vehicle to Moses"]))
+    }
+
+    /// #1664 (beta.121 Windows): harita yalnız kart ve tuş çubuğuyla açıkken (yan liste paneli yok) dedektör düzeni
+    /// bulmuyordu; tuş çubuğunu okuyan alan yazısı yerinde kaldıkça (yeniden okunmasa da) harita sürer, öbür alanın kartı
+    /// ikiz kutuya çizilmez. Alan başka yazı okuyunca ya da artık okunmayınca süre dolduktan sonra harita biter. Windows ve
+    /// Android aynı.
+    func testMapKeyBarHoldsTheMapWhileItsAreaStillShowsIt() {
+        var clock = 0
+        let watcher = RegionWatcher(reader: Reader(), translator: Translator(), server: Server(), clock: { clock })
+        XCTAssertTrue(watcher.mapText(["RECENTER L3", "2D VIEW R3", "ADD MARKER"], area: "auto-1"))
+        clock = 60_000
+        XCTAssertTrue(watcher.mapText(["DOWN TOWN PAWN", "Pawn shop that buys collectibles."], area: "auto-2"))
+        watcher.keepMapAreas(["auto-1", "auto-2"])
+        XCTAssertTrue(watcher.mapText(["DOWN TOWN PAWN"], area: "auto-2"))
+        XCTAssertFalse(watcher.mapText(["Take a Vehicle to Moses"], area: "auto-1"))
+        XCTAssertTrue(watcher.mapText(["2D VIEW"], area: "auto-1"))
+        watcher.keepMapAreas(["auto-2"])
+        clock += RegionWatcher.mapTextHoldMs + 1
+        XCTAssertFalse(watcher.mapText(["DOWN TOWN PAWN"], area: "auto-2"))
     }
 
     /// Görev yazısı arada kaybolup yeniden çıkınca çevirmene yeniden gidilmez.

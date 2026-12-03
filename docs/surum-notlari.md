@@ -6,8 +6,27 @@ CouchSubs'ın yeni deneme sürümü. Türkçe dil desteği olmayan PS5 oyunları
 
 **Bu sürümde yeni**
 
-- **PS4 eşleştirme** (#1585): PS4 kayıt isteğine yanıt gelmezse uygulama iki farklı yoldan daha deniyor (bağlanmamış soket ve ağa yayın); Remote Play kitaplığındaki yayınlı arama hatası giderildi.
-- **Ünlemler çevrilmiyor** (#1583): Yalnızca "Hey!", "Oh.", "Uh..." gibi ünlemlerden oluşan satırlar çevrilmeden aslıyla gösteriliyor; ünlemle başlayan anlamlı cümleler çevrilmeye devam ediyor.
+- **Konsolun Türkçe ekranları** (#1635): PS5'in Türkçe ana ekranı, oyun kartları ve ayarlar artık çevrilmeye çalışılmıyor, üstüne kutu çizilmiyor.
+- **Tuş ipuçlarını da çevir** (#1665): Ayarlar'da Görev ve İpuçları altında yeni anahtar; kapalıyken haritanın tuş çubuğu çevrilmez, görev kartı çevrilir.
+- **Görüntü kaynağı seçimi** (#1661): Bilgisayarda görüntü kaynağı açılır liste yerine kısa açıklamalı seçenek kartlarıyla seçiliyor.
+- **İki kişi aynı anda konuşunca** (#1637, #1669): İki konuşanın sözleri tek cümlede birleşmiyor; konuşan adının yanlış okunan parçaları satır başında kalmıyor.
+- **Yazı tanıma harf hataları** (#1652, #1666): Büyük harfli yazılardaki karışmalar (NEW, IT'S, YOU'RE gibi) ve ünlem/harf hataları çeviriye gitmeden düzeltiliyor.
+- **Karakter adları korunuyor** (#1670): DeepL ile çeviride konuşan etiketinden öğrenilen ad cümle içinde de çevrilmiyor.
+- **GTA 6 haritası** (#1668): Yan liste olmadan açılan haritada kart ve tuş çubuğu için büyük ikiz kutular çizilmiyor.
+- **Telefon mesajları** (#1645, #1651, katkı: irfankarabacak): Windows'ta sohbet açıkken gelen telefon bildirimi tek seferde tam geliyor; yeni mesaj çevrilirken mevcut balon silinmiyor.
+- **TV'de bozuk resim simgesi yok** (#1658): Telefon listesinde kişi resmi çizilemezse boş bırakılıyor (TV uygulaması 0.9.133).
+- **Xbox** (#1659, #1650): Soluk görüntüde otomatik ekran yazısı alanları bulunuyor; Xbox ve PS4 seçiliyken durum yazıları "PS5" demiyor.
+- **iPhone'da okuma takılması** (#1671): Yazı tanıma takılırsa okuma yedek yolla sürüyor, uygulamayı kapatmak gerekmiyor.
+- **Sağlamlık** (#1644, #1638, katkı: irfankarabacak): Okunamayan çeviri önbelleği oturumu boş bırakmıyor; kendi ek alanda küçük harfle okunan tuş eylemleri de çevriliyor.
+- **Günlük** (#1643, #1663): Android'de bağlantı ve telefon tanı satırları Günlüğü gönder'e de giriyor.
+
+**beta.121'de gelenler:** tek sütun ayarlar, Ekranı Karart, köşeli altyazı kutusu, pencere üstünde yerinde çeviri, karanlıkta GTA 6 telefonu, LG HDMI girişi, satır başı karakterleri.
+
+**beta.120'de gelenler:** kendi ek alanda harita ve tuş çevirisi, harita açılırken dev kutular, dar alanda telefon mesajları, Kiril harf ve çift ad, Windows ayar kurtarma.
+
+**beta.119'da gelenler:** yeni ayarlar, DeepSeek, PS5 kendiliğinden yeniden bağlanma, Xbox boşta kopması, tuş çubukları, bozuk okunan satırlar, GTA 6 harita kartı, TV açılışta bağlanma.
+
+**beta.118'de gelenler:** PS4 eşleştirme düzeltmesi, ünlem satırlarının çevrilmemesi.
 
 **beta.117'de gelenler:** PS4 desteği, GTA 6 mesaj kartı, oyun değişince tanıma, gereksiz karakter ve tuş simgeleri, Türkçe menüler.
 

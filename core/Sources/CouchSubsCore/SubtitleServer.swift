@@ -24,6 +24,15 @@ public enum SubtitleBackgroundShape: String, Codable, CaseIterable, Sendable {
     case band
 }
 
+/// Altyazı kutusunun köşeleri (Ayarlar › Altyazı › Görünüm › Köşe, #1613). TV, telefon, bilgisayar penceresi, OBS ve yerinde
+/// çevrilen kartlar aynı kuralı izler; oyunun kendi balon/kart şeklini taklit eden çizimler (GTA 6 telefonu) değişmez.
+public enum SubtitleCorners: String, Codable, CaseIterable, Sendable {
+    /// Yuvarlak köşeler (varsayılan; eski ayarlar ve eski TV uygulamaları).
+    case round
+    /// Düz, sivri köşeli dikdörtgen (GTA 6'nın kendi altyazı zemini gibi).
+    case square
+}
+
 /// TV'de altyazı yazısının rengi.
 public enum SubtitleTextColor: String, Codable, CaseIterable, Sendable {
     case white
@@ -66,6 +75,8 @@ public struct SubtitleStyle: Codable, Equatable, Sendable {
     public var background: Int
     /// Zeminin kapladığı alan; eski TV uygulamaları alanı tanımaz, `fit` gibi davranır.
     public var backgroundShape: SubtitleBackgroundShape
+    /// Kutunun köşeleri; eski TV uygulamaları alanı tanımaz, yuvarlak çizer. TV'ye `corners`.
+    public var corners: SubtitleCorners
     public var bold: Bool
     public var textColor: SubtitleTextColor
     /// Yalnız Android TV uygulaması kullanır; diğer TV'ler ve OBS katmanı alanı tanımaz.
@@ -92,7 +103,8 @@ public struct SubtitleStyle: Codable, Equatable, Sendable {
 
     public static let defaultBackgroundColor = "#101014"
 
-    public init(fontSize: Int = 46, bottomPercent: Int = 7, placement: SubtitlePlacement = .cover, background: Int = 90, backgroundShape: SubtitleBackgroundShape = .fit, bold: Bool = false,
+    public init(fontSize: Int = 46, bottomPercent: Int = 7, placement: SubtitlePlacement = .cover, background: Int = 90, backgroundShape: SubtitleBackgroundShape = .fit,
+                corners: SubtitleCorners = .round, bold: Bool = false,
                 textColor: SubtitleTextColor = .white, displayMode: TVDisplayMode = .auto, stackPrevious: Bool = true,
                 backgroundColor: String = SubtitleStyle.defaultBackgroundColor, textHex: String? = nil, nameColorMode: NameColorMode = .speaker,
                 nameHex: String? = nil, characterColors: [String: String] = [:], nameOnly: Bool = false, hdmiInput: Int? = nil) {
@@ -101,6 +113,7 @@ public struct SubtitleStyle: Codable, Equatable, Sendable {
         self.placement = placement
         self.background = background
         self.backgroundShape = backgroundShape
+        self.corners = corners
         self.bold = bold
         self.textColor = textColor
         self.displayMode = displayMode
@@ -115,7 +128,7 @@ public struct SubtitleStyle: Codable, Equatable, Sendable {
     }
 
     private enum CodingKeys: String, CodingKey {
-        case fontSize, bottomPercent, placement, background, backgroundShape, bold, textColor, displayMode, stackPrevious
+        case fontSize, bottomPercent, placement, background, backgroundShape, corners, bold, textColor, displayMode, stackPrevious
         case backgroundColor, textHex, nameColorMode, nameHex, characterColors, nameOnly, hdmiInput
     }
 
@@ -123,15 +136,17 @@ public struct SubtitleStyle: Codable, Equatable, Sendable {
     public init(from decoder: Decoder) throws {
         let values = try decoder.container(keyedBy: CodingKeys.self)
         let defaults = SubtitleStyle()
-        fontSize = try values.decodeIfPresent(Int.self, forKey: .fontSize) ?? defaults.fontSize
-        bottomPercent = try values.decodeIfPresent(Int.self, forKey: .bottomPercent) ?? defaults.bottomPercent
+        fontSize = (try? values.decodeIfPresent(Int.self, forKey: .fontSize)) ?? defaults.fontSize
+        bottomPercent = (try? values.decodeIfPresent(Int.self, forKey: .bottomPercent)) ?? defaults.bottomPercent
         placement = (try? values.decodeIfPresent(SubtitlePlacement.self, forKey: .placement)) ?? defaults.placement
-        background = try values.decodeIfPresent(Int.self, forKey: .background) ?? defaults.background
+        background = (try? values.decodeIfPresent(Int.self, forKey: .background)) ?? defaults.background
         backgroundShape = (try? values.decodeIfPresent(SubtitleBackgroundShape.self, forKey: .backgroundShape)) ?? defaults.backgroundShape
-        bold = try values.decodeIfPresent(Bool.self, forKey: .bold) ?? defaults.bold
+        // Eski ayarlarda alan yok ya da tanınmayan değer: yuvarlak (ayarların geri kalanı korunur).
+        corners = (try? values.decodeIfPresent(SubtitleCorners.self, forKey: .corners)) ?? defaults.corners
+        bold = (try? values.decodeIfPresent(Bool.self, forKey: .bold)) ?? defaults.bold
         textColor = (try? values.decodeIfPresent(SubtitleTextColor.self, forKey: .textColor)) ?? defaults.textColor
         displayMode = (try? values.decodeIfPresent(TVDisplayMode.self, forKey: .displayMode)) ?? defaults.displayMode
-        stackPrevious = try values.decodeIfPresent(Bool.self, forKey: .stackPrevious) ?? defaults.stackPrevious
+        stackPrevious = (try? values.decodeIfPresent(Bool.self, forKey: .stackPrevious)) ?? defaults.stackPrevious
         backgroundColor = Self.hex((try? values.decodeIfPresent(String.self, forKey: .backgroundColor)) ?? nil) ?? defaults.backgroundColor
         textHex = Self.hex((try? values.decodeIfPresent(String.self, forKey: .textHex)) ?? nil)
         nameColorMode = (try? values.decodeIfPresent(NameColorMode.self, forKey: .nameColorMode)) ?? defaults.nameColorMode
@@ -142,6 +157,9 @@ public struct SubtitleStyle: Codable, Equatable, Sendable {
         hdmiInput = ((try? values.decodeIfPresent(Int.self, forKey: .hdmiInput)) ?? nil).flatMap { (1...4).contains($0) ? $0 : nil }
     }
 
+    /// Bizim çizdiğimiz kutunun köşe yarıçapı: "Köşeli"de 0, yoksa `radius`.
+    public func corner(_ radius: CGFloat) -> CGFloat { corners == .square ? 0 : radius }
+
     /// Geçerli "#RRGGBB" ise büyük harfle; değilse nil.
     public static func hex(_ value: String?) -> String? {
         guard let value, value.count == 7, value.first == "#", UInt32(value.dropFirst(), radix: 16) != nil else { return nil }
@@ -151,7 +169,7 @@ public struct SubtitleStyle: Codable, Equatable, Sendable {
     /// TV'ye giden `style` olayının gövdesi.
     var json: [String: Any] {
         ["fontSize": fontSize, "bottomPercent": bottomPercent, "placement": placement.rawValue,
-         "background": max(0, min(100, background)), "backgroundShape": backgroundShape.rawValue, "bold": bold, "textColor": textColor.rawValue,
+         "background": max(0, min(100, background)), "backgroundShape": backgroundShape.rawValue, "corners": corners.rawValue, "bold": bold, "textColor": textColor.rawValue,
          "displayMode": displayMode.rawValue, "stackPrevious": stackPrevious,
          "backgroundColor": backgroundColor, "nameOnly": nameOnly, "wholeLine": nameColorMode == .line]
             .merging(textHex.map { ["textHex": $0] } ?? [:]) { $1 }
@@ -315,6 +333,11 @@ public final class SubtitleServer: @unchecked Sendable {
     /// Açık TV akışının adresi, açıldığı ve son alındısının geldiği an (ms, `uptimeMs`): akış TV ya da ağ tarafından
     /// kapanınca nedeniyle günlüğe yazılır (`tvClosedLine`).
     private var tvLinks: [ObjectIdentifier: (host: String, openedAt: Int, ackAt: Int?)] = [:]
+
+    /// TV akışı açıldı: günlük satırı (Windows ve Android ile aynı metin).
+    public static func tvOpenedLine(host: String, tvCount: Int) -> String {
+        "TV bağlandı: \(host.isEmpty ? "?" : host), bağlı TV \(tvCount)"
+    }
 
     /// TV akışı bizim dışımızda (TV kapattı, okuma/yazma hatası) kapandı: günlük satırı. Beta-106/107'de "bağlantı birkaç
     /// dakikada bir kopuyor" bildirimlerinde kopmanın hangi taraftan ve ne kadar açık kaldıktan sonra olduğu günlükte
@@ -666,8 +689,9 @@ public final class SubtitleServer: @unchecked Sendable {
 
     static func json(_ row: ScreenPhoneCard.ListRow) -> [String: Any] {
         var result: [String: Any] = ["name": row.name, "preview": row.preview]
-        if let avatar = row.avatar { result["avatar"] = avatar }
-        if let badge = row.badge { result["badge"] = badge }
+        // Yalnız eksiksiz PNG (#1654): boş, kesik ya da bozuk resim TV'de bozuk resim simgesi olarak görünüyordu.
+        if let avatar = row.avatar, ButtonIcons.isPngDataURI(avatar) { result["avatar"] = avatar }
+        if let badge = row.badge, ButtonIcons.isPngDataURI(badge) { result["badge"] = badge }
         if let selected = row.selected, isRGB(selected) { result["selected"] = selected }
         if row.widget { result["widget"] = true }
         return result
@@ -1186,6 +1210,8 @@ public final class SubtitleServer: @unchecked Sendable {
             var host = ""
             if case let .hostPort(peer, _) = connection.endpoint { host = SubtitleAccess.tvHost(fromPeer: "\(peer)") }
             tvLinks[id] = (host, Self.uptimeMs(), nil)
+            // TV akışı açıldı: kopma satırıyla birlikte bağlantının ne zaman kurulduğu görünsün (dört platform aynı).
+            SubtitleLog.write(Self.tvOpenedLine(host: host, tvCount: clients.count - viewers.count))
         }
         if legacy { legacyClients.insert(id) }
         notifyClientsChanged()

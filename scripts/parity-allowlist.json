@@ -20,7 +20,6 @@
   },
   "mobile_settings": {
     "pairs": {
-      "In games with a ready pack this engine only translates the missing lines.": "In games with a ready pack, this engine only translates missing lines.",
       "Only needed if the second account has a login passcode on the PS5. CouchSubs enters it when the PS5 asks. It is kept in the Keychain.": "Only needed if the second account has a login passcode on the PS5. CouchSubs enters it when the PS5 asks; it is stored encrypted on the phone.",
       "The API key could not be saved to this iPhone's keychain.": "The API key could not be saved to this phone's secure storage.",
       "Notify me when the connection drops": "When the PS5 connection drops",
@@ -70,7 +69,21 @@
       "This is a test subtitle. Can you see it on top of the game?": "iPhone deneme altyazısı metnini PhoneModel.sendTestSubtitle içinde kurar.",
       "Close": "Android Hakkında penceresinin kapatma düğmesi; iPhone Hakkında ekranı geri düğmesiyle kapanır.",
       "© 2026 Enmera · AGPL-3.0": "Ayarlar'ın künye satırı; iPhone aynı bilgiyi Text(verbatim:) ile verir (sürüm numarası çalışırken eklenir).",
-      "HDMI %1$d": "Aynı metin: iPhone sekme ve rozette ara değerle yazar (\"HDMI \\(n)\"), katalog anahtarı yok; Android'de biçim metni."
+      "HDMI %1$d": "Aynı metin: iPhone sekme ve rozette ara değerle yazar (\"HDMI \\(n)\"), katalog anahtarı yok; Android'de biçim metni.",
+      "In games with a ready pack, this engine only translates missing lines.": "Batvia iOS ürün kararı: iki motor (Apple ücretsiz ve kendi Batvia AI sunucusu); diğer platformların mevcut gelişmiş motor arayüzü korunur.",
+      "%@ key": "Batvia iOS ürün kararı: iki motor (Apple ücretsiz ve kendi Batvia AI sunucusu); diğer platformların mevcut gelişmiş motor arayüzü korunur.",
+      "Download Ollama": "Batvia iOS ürün kararı: iki motor (Apple ücretsiz ve kendi Batvia AI sunucusu); diğer platformların mevcut gelişmiş motor arayüzü korunur.",
+      "For better translation, get a free Gemini key.": "Batvia iOS ürün kararı: iki motor (Apple ücretsiz ve kendi Batvia AI sunucusu); diğer platformların mevcut gelişmiş motor arayüzü korunur.",
+      "Get a Free Key": "Batvia iOS ürün kararı: iki motor (Apple ücretsiz ve kendi Batvia AI sunucusu); diğer platformların mevcut gelişmiş motor arayüzü korunur.",
+      "Local model": "Batvia iOS ürün kararı: iki motor (Apple ücretsiz ve kendi Batvia AI sunucusu); diğer platformların mevcut gelişmiş motor arayüzü korunur.",
+      "OpenAI, Claude or DeepSeek with your own key.": "Batvia iOS ürün kararı: iki motor (Apple ücretsiz ve kendi Batvia AI sunucusu); diğer platformların mevcut gelişmiş motor arayüzü korunur.",
+      "Other": "Batvia iOS ürün kararı: iki motor (Apple ücretsiz ve kendi Batvia AI sunucusu); diğer platformların mevcut gelişmiş motor arayüzü korunur.",
+      "Other Engine": "Batvia iOS ürün kararı: iki motor (Apple ücretsiz ve kendi Batvia AI sunucusu); diğer platformların mevcut gelişmiş motor arayüzü korunur.",
+      "The free engine works without a key; Gemini and DeepL translate better with your own key.": "Batvia iOS ürün kararı: iki motor (Apple ücretsiz ve kendi Batvia AI sunucusu); diğer platformların mevcut gelişmiş motor arayüzü korunur.",
+      "The key did not work. Check it and try again.": "Batvia iOS ürün kararı: iki motor (Apple ücretsiz ve kendi Batvia AI sunucusu); diğer platformların mevcut gelişmiş motor arayüzü korunur.",
+      "The model runs on a computer on the same Wi-Fi, not on this phone. Type that computer's network address. Ollama accepts other devices only when it is started with OLLAMA_HOST=0.0.0.0; in LM Studio, turn on Serve on Local Network.": "Batvia iOS ürün kararı: iki motor (Apple ücretsiz ve kendi Batvia AI sunucusu); diğer platformların mevcut gelişmiş motor arayüzü korunur.",
+      "Type the model name as the server shows it. In Ollama, download it first: ollama pull qwen2.5:7b (downloaded models: ollama list). In LM Studio, load the model and start the local server.": "Batvia iOS ürün kararı: iki motor (Apple ücretsiz ve kendi Batvia AI sunucusu); diğer platformların mevcut gelişmiş motor arayüzü korunur.",
+      "saved": "Batvia iOS ürün kararı: iki motor (Apple ücretsiz ve kendi Batvia AI sunucusu); diğer platformların mevcut gelişmiş motor arayüzü korunur."
     }
   },
   "style_fields": {
@@ -78,6 +91,8 @@
     "android_iphone": {}
   },
   "mac_settings_on_iphone": {
+    "Show In-Place Translations Over the Game Window": "Masaüstüne özgü (#1479): saydam altyazı penceresi ile ayrı oyun penceresi yalnız bilgisayarda var. iPhone ve Android'de görüntü uygulamanın içindedir; telefon balonları, harita kartı ve ek alanlar zaten kendi yerinde çizilir (iPhone Home.swift ExactScreenText/PhonePanelInFrame, Android PhoneSubtitleActivity).",
+    "When the picture is read from a window, phone messages, map cards and extra areas are drawn over that window in their own place. Subtitles stay in the subtitle window.": "Masaüstüne özgü (#1479): saydam altyazı penceresi ile ayrı oyun penceresi yalnız bilgisayarda var. iPhone ve Android'de görüntü uygulamanın içindedir; telefon balonları, harita kartı ve ek alanlar zaten kendi yerinde çizilir (iPhone Home.swift ExactScreenText/PhonePanelInFrame, Android PhoneSubtitleActivity).",
     "Live Preview": "Ayar değil, Altyazı Görünümü önizlemesinin üstündeki etiket (Perde, Mac adım 4). iPhone Perde ekranları (adım 5) aynı etiketi alacak; o zaman bu satır silinir.",
     "%@ pauses or resumes the live subtitle translation, which helps when you translate areas.": "Klavye kısayolu (fiziksel: telefonda klavye yok). Telefondaki karşılığı çeviri ekranındaki düğmelerdir (Ekranı çevir, duraklat).",
     "Press %@ while playing: every text on the screen is translated once and shown on the TV in its own place. Press again to remove the translations.": "Klavye kısayolu (fiziksel: telefonda klavye yok). Telefondaki karşılığı çeviri ekranındaki düğmelerdir (Ekranı çevir, duraklat).",
@@ -124,7 +139,11 @@
     "OpenAI, Claude, DeepSeek or a model running on this computer.": "Bilgisayarda Diğer motor yerel modeli de içerir; telefonda yerel model başka bir bilgisayarda çalıştığı için iPhone 'OpenAI or Claude with your own key.' der.",
     "Send Log": "Aynı akış telefonda 'Send log' anahtarıyla (LogSendButton) Uygulama bölümünde; Mac düğmesi masaüstü üst çubuktaki adı taşır.",
     "Resizing the reading area moves both edges, so it stays centered.": "Mac'te Ortada Tut Gelişmiş'te açıklamalı satır; telefonda Ortada Tut alan düzenleyicisinin içinde (dokunmatik tutamaklar) ve ayrı açıklaması yok.",
-    "The left end is the bottom of the screen. You can also move subtitles with the ▲ and ▼ buttons on the TV remote.": "Telefonda Sabit konum kaydırıcısının açıklaması kaydırıcıyı bırakınca deneme altyazısı gittiğini de söyler (ayrı anahtar, aynı bilgi)."
+    "The left end is the bottom of the screen. You can also move subtitles with the ▲ and ▼ buttons on the TV remote.": "Telefonda Sabit konum kaydırıcısının açıklaması kaydırıcıyı bırakınca deneme altyazısı gittiğini de söyler (ayrı anahtar, aynı bilgi).",
+    "For better translation, get a free Gemini key.": "Batvia iOS ürün kararı: iki motor (Apple ücretsiz ve kendi Batvia AI sunucusu); diğer platformların mevcut gelişmiş motor arayüzü korunur.",
+    "Get a Free Key": "Batvia iOS ürün kararı: iki motor (Apple ücretsiz ve kendi Batvia AI sunucusu); diğer platformların mevcut gelişmiş motor arayüzü korunur.",
+    "Other": "Batvia iOS ürün kararı: iki motor (Apple ücretsiz ve kendi Batvia AI sunucusu); diğer platformların mevcut gelişmiş motor arayüzü korunur.",
+    "Other Engine": "Batvia iOS ürün kararı: iki motor (Apple ücretsiz ve kendi Batvia AI sunucusu); diğer platformların mevcut gelişmiş motor arayüzü korunur."
   },
   "phone_settings": {
     "_": "Android AppSettings (kalıcı ayarlar) ↔ ortak UserSettings + SubtitleStyle (iPhone). Ad eşlemesi küçük harfle.",
@@ -189,6 +208,7 @@
       "frameSource": "Yalnız masaüstü (fiziksel): telefonda bilgisayar penceresi, klavye kısayolu ya da serbest alan (fareyle donmuş PC görüntüsü) yok; iPhone UserSettings'i Mac'le ortak olduğu için alan modelde durur, iPhone'da kullanılmaz.",
       "remotePlayApp": "Yalnız masaüstü (fiziksel): telefonda bilgisayar penceresi, klavye kısayolu ya da serbest alan (fareyle donmuş PC görüntüsü) yok; iPhone UserSettings'i Mac'le ortak olduğu için alan modelde durur, iPhone'da kullanılmaz.",
       "xboxFrameSource": "Yalnız masaüstü (fiziksel): telefonda bilgisayar penceresi, klavye kısayolu ya da serbest alan (fareyle donmuş PC görüntüsü) yok; iPhone UserSettings'i Mac'le ortak olduğu için alan modelde durur, iPhone'da kullanılmaz.",
+      "inPlaceOverGameWindow": "Masaüstüne özgü (#1479): saydam altyazı penceresi ile ayrı oyun penceresi yalnız bilgisayarda var. iPhone ve Android'de görüntü uygulamanın içindedir; telefon balonları, harita kartı ve ek alanlar zaten kendi yerinde çizilir (iPhone Home.swift ExactScreenText/PhonePanelInFrame, Android PhoneSubtitleActivity). Ortak UserSettings'te durur, iPhone'da kullanılmaz.",
       "overlayClickThrough": "Yalnız masaüstü (fiziksel): telefonda bilgisayar penceresi, klavye kısayolu ya da serbest alan (fareyle donmuş PC görüntüsü) yok; iPhone UserSettings'i Mac'le ortak olduğu için alan modelde durur, iPhone'da kullanılmaz.",
       "hotkeys": "Yalnız masaüstü (fiziksel): telefonda bilgisayar penceresi, klavye kısayolu ya da serbest alan (fareyle donmuş PC görüntüsü) yok; iPhone UserSettings'i Mac'le ortak olduğu için alan modelde durur, iPhone'da kullanılmaz.",
       "freeAreaTarget": "Yalnız masaüstü (fiziksel): telefonda bilgisayar penceresi, klavye kısayolu ya da serbest alan (fareyle donmuş PC görüntüsü) yok; iPhone UserSettings'i Mac'le ortak olduğu için alan modelde durur, iPhone'da kullanılmaz.",

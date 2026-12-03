@@ -31,6 +31,23 @@ enum class SubtitleTextColor { WHITE, YELLOW }
 /** Altyazı kutusunun kapladığı alan: yazı kadar ya da tam genişlikte bant (eski TV uygulamaları alanı tanımaz, FIT gibi davranır). */
 enum class SubtitleBackgroundShape { FIT, BAND }
 
+/**
+ * Altyazı kutusunun köşesi (#1613): yuvarlak (varsayılan) ya da oyunun kendi altyazı zemini gibi düz, sivri köşeli. TV'ye
+ * `corners` ("round"/"square"); eski TV uygulamaları alanı tanımaz, yuvarlak çizer. GTA 6 telefon balonları oyunun kendi
+ * balon şeklini taklit eder, bu seçimden etkilenmez (Mac/iPhone SubtitleCorners, Windows SubtitleCorners ile aynı).
+ */
+enum class SubtitleCorners {
+    ROUND, SQUARE;
+
+    /** Seçime göre köşe: köşeliyse 0, değilse verilen yuvarlak köşe. */
+    fun <T> pick(round: T, square: T): T = if (this == SQUARE) square else round
+
+    companion object {
+        /** Kayıttaki ad ([name]); eski kayıtta yoksa ya da tanınmıyorsa yuvarlak (güncellemeden sonra görünüm değişmez). */
+        fun stored(name: String?): SubtitleCorners = entries.firstOrNull { it.name == name } ?: ROUND
+    }
+}
+
 /** TV'de altyazının görünümü (Windows: SubtitleStyle). fontSize: 36 küçük, 46 orta, 58 büyük, 72 çok büyük. */
 data class SubtitleStyle(
     val fontSize: Int = 46,
@@ -38,6 +55,8 @@ data class SubtitleStyle(
     val placement: SubtitlePlacement = SubtitlePlacement.COVER,
     val background: Int = 90,
     val backgroundShape: SubtitleBackgroundShape = SubtitleBackgroundShape.FIT,
+    /** Kutunun köşesi; eski kayıtta yoktur, yuvarlak kalır. TV'ye `corners`. */
+    val corners: SubtitleCorners = SubtitleCorners.ROUND,
     val bold: Boolean = false,
     val textColor: SubtitleTextColor = SubtitleTextColor.WHITE,
     val displayMode: TvDisplayMode = TvDisplayMode.AUTO,
@@ -203,6 +222,18 @@ class SubtitleServer(
          * dakikada bir kopuyor" bildirimlerinde kopmanın hangi taraftan ve ne kadar açık kaldıktan sonra olduğu günlükte
          * yoktu. Mac/iPhone ve Windows ile aynı metin.
          */
+        /** TV akışı açıldı: günlük satırı (Mac/iPhone ve Windows ile aynı metin). */
+        fun tvOpenedLine(host: String, tvCount: Int): String = "TV bağlandı: ${host.ifEmpty { "?" }}, bağlı TV $tvCount"
+
+        /**
+         * Bağlantı satırı: uygulamanın günlüğü ([DropLog.sink], logcat) ve kalıcı ceviri.log (logcat kod çözücü satırlarıyla
+         * saniyeler içinde doluyor; CS-EE2VKK). Mac/iPhone ve Windows'ta bu satırlar altyazi.log'a gider.
+         */
+        internal fun logPersistent(line: String) {
+            DropLog.sink?.invoke(line)
+            com.couchsubs.mobile.translation.TranslationLog.note(line)
+        }
+
         fun tvClosedLine(why: String, host: String, openSeconds: Long, ackSecondsAgo: Long?): String =
             "TV bağlantısı koptu ($why): ${host.ifEmpty { "?" }}, ${maxOf(openSeconds, 0)} sn açıktı, son alındı " +
                 (ackSecondsAgo?.let { "${maxOf(it, 0)} sn önce" } ?: "yok") + "; TV yeniden bağlanacak"
@@ -434,8 +465,9 @@ class SubtitleServer(
 
         fun rowJson(row: ScreenPhoneCard.ListRow): Map<String, Any> {
             val json = linkedMapOf<String, Any>("name" to row.name, "preview" to row.preview)
-            row.avatar?.let { json["avatar"] = it }
-            row.badge?.let { json["badge"] = it }
+            // Yalnız eksiksiz PNG (#1654): boş, kesik ya da bozuk resim TV'de bozuk resim simgesi olarak görünüyordu.
+            row.avatar?.takeIf(ButtonIcons::isPngDataUri)?.let { json["avatar"] = it }
+            row.badge?.takeIf(ButtonIcons::isPngDataUri)?.let { json["badge"] = it }
             row.selected?.takeIf(::isRgb)?.let { json["selected"] = it }
             if (row.widget) json["widget"] = true
             return json
@@ -457,6 +489,7 @@ class SubtitleServer(
                 "backgroundShape" to style.backgroundShape.name.lowercase(Locale.ROOT),
                 "bold" to style.bold,
                 "bottomPercent" to style.bottomPercent,
+                "corners" to style.corners.name.lowercase(Locale.ROOT),
                 "displayMode" to when (style.displayMode) {
                     TvDisplayMode.OVERLAY -> "overlay"
                     TvDisplayMode.IN_APP_ONLY -> "inAppOnly"
@@ -901,7 +934,7 @@ class SubtitleServer(
             val access = SubtitleAccess.authorize(request, checkedKey, allowLegacy)
             val cors = SubtitleAccess.cors(request)
             if (access.status != 200) {
-                if (access.status == 403) rejectedOrigins.line(request)?.let { line -> DropLog.sink?.invoke(line) }
+                if (access.status == 403) rejectedOrigins.line(request)?.let { line -> logPersistent(line) }
                 respondAndClose(socket, if (access.status == 403) "403 Forbidden" else "401 Unauthorized", cors = if (access.status == 403) "" else cors)
                 return
             }
@@ -968,7 +1001,7 @@ class SubtitleServer(
                 // TV uygulamasının olay satırı (TV 0.9.116; bkz. SubtitleAccess.TvEventLog): HDMI'nin yeniden kurulması,
                 // sayfanın yenilenmesi, uygulamanın yeniden açılması nedeniyle günlüğe.
                 method == "GET" && path == "/tvlog" -> {
-                    tvEvents.line(request.parameter("m"), request.parameter("a"), System.currentTimeMillis())?.let { line -> DropLog.sink?.invoke(line) }
+                    tvEvents.line(request.parameter("m"), request.parameter("a"), System.currentTimeMillis())?.let { line -> logPersistent(line) }
                     respondAndClose(socket, "204 No Content", cors = cors)
                 }
                 method == "GET" && path == "/hello" -> respondAndClose(socket, "200 OK", helloBody(instanceId, connectedClients, sendsToTv && pairing.inSession), cors)
@@ -1030,6 +1063,8 @@ class SubtitleServer(
             write(client, head.toString())
             count
         }
+        // TV akışı açıldı: kalıcı günlüğe (kopma satırıyla birlikte bağlantının ne zaman kurulduğu görünsün; dört platform aynı).
+        if (!viewer) logPersistent(tvOpenedLine(client.host, count))
         onClientsChanged?.invoke(count)
         // İstemci bağlantıyı kapatınca okuma biter ve listeden çıkarılır.
         var why = "TV kapattı"
@@ -1064,7 +1099,7 @@ class SubtitleServer(
         if (silent.isEmpty()) return false
         silent.forEach { remove(it) }
         // Mac/iPhone ve Windows'taki satır (Android'de günlüğe hiç yazılmıyordu).
-        DropLog.sink?.invoke("TV $ACK_MISS_LIMIT ping turu alındı göndermedi: bağlantı kopmuş sayıldı, kapatıldı" +
+        logPersistent("TV $ACK_MISS_LIMIT ping turu alındı göndermedi: bağlantı kopmuş sayıldı, kapatıldı" +
             if (remaining > 0) " (TV'nin başka bağlantısı açık, bekçiye dokunulmadı)" else "")
         if (remaining == 0) onTvStale?.invoke()
         return true
@@ -1106,7 +1141,7 @@ class SubtitleServer(
         }
         if (why != null && !client.viewer) {
             val now = monotonicMs()
-            DropLog.sink?.invoke(tvClosedLine(why, client.host, (now - client.openedAt) / 1000,
+            logPersistent(tvClosedLine(why, client.host, (now - client.openedAt) / 1000,
                 client.ackAt.takeIf { it >= 0 }?.let { (now - it) / 1000 }))
         }
         closeQuietly(client.socket)

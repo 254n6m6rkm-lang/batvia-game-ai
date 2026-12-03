@@ -67,6 +67,7 @@ import com.couchsubs.mobile.core.NameColorMode
 import com.couchsubs.mobile.core.OverlayCover
 import com.couchsubs.mobile.core.SpeakerColors
 import com.couchsubs.mobile.core.SubtitleBackgroundShape
+import com.couchsubs.mobile.core.SubtitleCorners
 import com.couchsubs.mobile.core.SubtitlePalette
 import com.couchsubs.mobile.core.SubtitlePipeline
 import com.couchsubs.mobile.core.SubtitlePlacement
@@ -381,6 +382,15 @@ private fun LookTiles() {
                 test()
             }
         }
+        // Köşe (#1613): Yuvarlak ya da oyunun kendi altyazı zemini gibi Köşeli; önizleme, telefon, TV ve OBS aynı köşeyi çizer.
+        SettingUnit(stringResource(R.string.settings_corners), stringResource(R.string.settings_corners_note)) {
+            val corners = SubtitleCorners.entries
+            Segmented(listOf(stringResource(R.string.settings_corners_round), stringResource(R.string.settings_corners_square)),
+                corners.indexOf(style.corners)) { index ->
+                look.change { this.corners = corners[index] }
+                test()
+            }
+        }
         val textSelected = SubtitlePalette.textHex(style)
         val textSwatch = SubtitlePalette.texts.firstOrNull { it.hex == textSelected }
         SettingUnit(stringResource(R.string.set_text_color),
@@ -473,6 +483,7 @@ private fun ReadingPage(onOpen: (SettingsPageId) -> Unit) {
         resets++
     }
     var screenText by remember { mutableStateOf(settings.screenTextChoice) }
+    var buttonPrompts by remember { mutableStateOf(settings.translatesButtonPrompts) }
     var phone by remember { mutableStateOf(settings.gamePhoneChoice) }
     val fullScreen = remember(resets) { settings.areaPreset == com.couchsubs.mobile.core.AreaPreset.FULL }
     Tile(Modifier.fillMaxWidth(), spacing = Tokens.Space.unit) {
@@ -483,12 +494,21 @@ private fun ReadingPage(onOpen: (SettingsPageId) -> Unit) {
                 choices.indexOf(screenText)) { index ->
                 settings.setScreenTextChoice(choices[index])
                 screenText = settings.screenTextChoice
+                buttonPrompts = settings.translatesButtonPrompts
             }
             when (screenText) {
                 ScreenTextChoice.OFF -> Caption(stringResource(R.string.ss_st_off_note))
                 ScreenTextChoice.MISSION_AND_HELP -> Caption(stringResource(R.string.ss_st_mission_note))
                 ScreenTextChoice.ALL -> Caption(stringResource(R.string.ss_st_all_note))
                 ScreenTextChoice.CUSTOM -> CustomChoiceNote(stringResource(R.string.ss_st_custom_note))
+            }
+            // Görev ve İpuçları'nın alt anahtarı (#1662; screenTextHelp): kapalıyken tuş çubukları, sekme adları ve yardım
+            // kutuları çevrilmez, görev kartı çevrilir. Mac, Windows ve iPhone'da aynı yerde.
+            if (screenText == ScreenTextChoice.MISSION_AND_HELP) {
+                SwitchRow(stringResource(R.string.ss_st_button_prompts), stringResource(R.string.ss_st_button_prompts_note), buttonPrompts) {
+                    settings.setTranslatesButtonPrompts(it)
+                    buttonPrompts = settings.translatesButtonPrompts
+                }
             }
             // Okuma alanı Tam ekranken otomatik ekran yazısı çalışmaz (TranslationService.offerScreenText; #1385).
             if (screenText != ScreenTextChoice.OFF && fullScreen) Caption(stringResource(R.string.ss_st_full_note), Tokens.Color.accentText)
@@ -570,7 +590,7 @@ private fun SubtitlePreview(lines: Int, version: Int = 0) {
                 fontWeight = if (style.bold) FontWeight.Bold else FontWeight.SemiBold,
                 shadow = if (style.background == 0) Shadow(Color.Black.copy(alpha = 0.85f), blurRadius = 3f) else null),
                 textAlign = TextAlign.Center,
-                modifier = Modifier.background(background, RoundedCornerShape(4.dp)).padding(horizontal = Tokens.Space.inline, vertical = Tokens.Space.hair))
+                modifier = Modifier.background(background, RoundedCornerShape(style.corners.pick(4.dp, 0.dp))).padding(horizontal = Tokens.Space.inline, vertical = Tokens.Space.hair))
         }
     }
     }
@@ -1025,6 +1045,14 @@ private fun AppPage(onOpen: (SettingsPageId) -> Unit, actions: SettingsActions) 
                 options.indexOf(appearance)) { index ->
                 appearance = options[index]; settings.appearance = appearance; Tokens.appearance = appearance
             }
+        }
+    }
+    // "Ekranı Karart" (#1584): görüntü ilk geldiğinde ekran kendiliğinden kararır (iPhone, Mac, Windows ile aynı).
+    var dimOnStart by remember { mutableStateOf(settings.dimScreenOnStart) }
+    Tile(Modifier.fillMaxWidth(), spacing = Tokens.Space.unit) {
+        SectionTitle(stringResource(R.string.ss_screen))
+        SwitchRow(stringResource(R.string.set_dim_on_start), stringResource(R.string.set_dim_on_start_note), dimOnStart) {
+            dimOnStart = it; settings.dimScreenOnStart = it
         }
     }
     // Bildirimler, arka planda sürdürme ve ekranı açık tutma telefona özgü (masaüstü uygulaması arka planda zaten sürer).

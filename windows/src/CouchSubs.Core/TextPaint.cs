@@ -468,7 +468,9 @@ public static class TextPainter
                 pixels[p + 2] = (byte)Math.Clamp(c.R, 0, 255);
                 pixels[p + 3] = 255;
             }
-        return "data:image/png;base64," + Convert.ToBase64String(ButtonIcons.Png(new Frame(pixels, ow, oh, ow * 4)));
+        // Eksik ya da bozuk PNG gönderilmez: TV'de bozuk resim simgesi olarak görünür (#1654).
+        var png = ButtonIcons.Png(new Frame(pixels, ow, oh, ow * 4));
+        return ButtonIcons.IsPng(png) ? ButtonIcons.PngDataPrefix + Convert.ToBase64String(png) : null;
     }
 
     /// <summary>Kare üzerinden kişi resmi (BGRA noktalar).</summary>
@@ -1280,6 +1282,15 @@ public static class TextPainter
                 used.Add((spot.L, spot.T, spot.R, spot.B));
                 break;
             }
+        }
+        // Liste tek yerleşimle çizilir (#1606): bir satırına hiçbir yanda yer bulunamazsa (o satır örtülecekse) listenin bütün
+        // satırları örtülür. Eskiden GTA 6 istem sütununda "TAUNT" ve "LOCALS" yanına yazılıyor, yanında yer bulunamayan
+        // "GREET" yerinde örtülüyordu. Mac (TextPaint.swift) ve Android (TextPaint.kt) aynı.
+        foreach (var list in lists)
+        {
+            var members = list.Members.Where(m => rooms[m] != null && !boxed.Contains(m)).ToList();
+            if (members.Count < 2 || members.All(m => result[m].Mode == PaintMode.Beside)) continue;
+            foreach (var m in members) result[m] = result[m] with { Mode = PaintMode.Cover, Spot = null, SpotRoom = null };
         }
         // Çakışma: yanına yazılan Türkçenin uzayabileceği alan (spotRoom) başka bir Türkçenin alanına ya da ikiz kutuya binerse
         // alan aradaki çizgide kesilir (Türkçeler birbirine yaslanmaz). Türkçenin kendi yeri binerse (yerleşim çakışmayı

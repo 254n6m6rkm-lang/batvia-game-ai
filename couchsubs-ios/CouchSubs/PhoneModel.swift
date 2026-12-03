@@ -247,6 +247,16 @@ final class PhoneModel: ObservableObject {
 
     /// Çeviri sürerken ekran kararmasın (iOS uygulamayı askıya alınca bağlantı da durur). Uygulama UIKit'e bağlar.
     var keepScreenAwake: (Bool) -> Void = { _ in }
+    /// "Ekranı Karart" (#1584): ekranın parlaklığını okur ve yazar. Uygulama UIScreen'e bağlar; testlerde kayıt.
+    var readBrightness: () -> Double? = { nil }
+    var setBrightness: (Double) -> Void = { _ in }
+    /// Ekran karartıldı: tam ekran siyah katman açık, parlaklık en düşükte (bkz. `ScreenDimmer`).
+    @Published private(set) var screenDimmed = false
+    /// "Dokununca açılır" yazısının bu karartmadaki yeri (ekranın payı).
+    @Published private(set) var dimHintSpot = ScreenDimmer.hintSpots[0]
+    private var dimmer = ScreenDimmer()
+    /// Uygulama etkin mi (arka planda ya da Denetim Merkezi açıkken parlaklık değiştirilmez).
+    private var appActive = true
     /// Ölçüm olayları (Firebase Analytics, Meta); uygulama `AppModel.analytics`'e bağlar.
     var onAnalytics: (AnalyticsEvent) -> Void = { _ in }
     /// PS5 bağlantısı kendiliğinden koptu (kullanıcı durdurmadı). Uygulama, etkin değilken yerel bildirim gösterir;
@@ -375,7 +385,8 @@ final class PhoneModel: ObservableObject {
         let tokenSink = XboxTokenSink()
         self.tokenSink = tokenSink
         xboxAuth = XboxAuth(userToken: xboxToken, onUserToken: { token in tokenSink.handler?(token) })
-        let loaded = defaults.data(forKey: StoreKey.settings).flatMap { try? JSONDecoder().decode(UserSettings.self, from: $0) }
+        // Çözülemeyen kayıt silinmez, "settings.bozuk" altında saklanır (#1598).
+        let loaded = UserSettings.loadSaved(from: defaults, key: StoreKey.settings)
         // Uygulama oturum sürerken kapandıysa oyunun profili açık kalmış olabilir: genel alanlar geri gelir.
         var curated = GameAreas.restored((loaded ?? UserSettings()).withCuratedModels())
         // beta.63'te varsayılan açık gelen otomatik ekran yazısı bir kez kapatılır; açık olanlara bir kez söylenir.
@@ -713,18 +724,19 @@ final class PhoneModel: ObservableObject {
 
     func discoverConsoles() async -> [ConsoleInfo] { await services.discoverConsoles() }
 
-    /// PS5'e ikinci hesapla kayıt olur (PS5'teki 8 haneli kodla).
-    func register(host: String, pin: String) async throws {
+    /// PS5'e (ya da PS4'e) ikinci hesapla kayıt olur (konsoldaki 8 haneli kodla). `target`: aramada bulunan ya da elle
+    /// seçilen tür (`ConsoleTarget`); nil ("Otomatik") ise adres sorulur, yanıt yoksa PS5 ve PS4 ikisi de denenir (#1672).
+    func register(host: String, pin: String, target: Int? = nil) async throws {
         let host = host.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !host.isEmpty else { throw PhoneError.missingConsole }
         guard let value = Registration.pin(from: pin) else { throw PhoneError.invalidPin }
         guard let accountId else { throw PhoneError.missingAccount }
         do {
-            let registered = try await services.register(host: host, accountId: accountId, pin: value)
+            let registered = try await services.register(host: host, accountId: accountId, pin: value, target: target)
             console = registered
             store.save(registered, for: StoreKey.console)
         } catch let error as Registration.RegistrationError {
-            throw PhoneFailure(error: PhoneError(error.kind), detail: error.detail)
+            throw PhoneFailure(error: PhoneError(error.kind), detail: error.detail, console: error.console)
         } catch {
             throw PhoneFailure(error: .registrationFailed, detail: error.localizedDescription)
         }
@@ -856,6 +868,8 @@ final class PhoneModel: ObservableObject {
         sessionPackLines = 0
         packInUse = nil
         keepScreenAwake(true)
+        // Görüntü çeviri "açık" sayılmadan geldiyse (deneme modu hemen bağlanır) kendiliğinden karartma şimdi.
+        if sessionState == .streaming { autoDimIfWanted() }
         startHealth()
         watchTVConnection()
         if notifiesDisconnect { requestNotificationPermission() }
@@ -1008,7 +1022,50 @@ final class PhoneModel: ObservableObject {
         subtitleOffTip.reset()
         updateSubtitleOffTip()
         phoneHide()
+        wakeScreen(.translationStopped)
         keepScreenAwake(false)
+    }
+
+    // MARK: Ekranı karart (#1584)
+
+    /// "Ekranı Karart" düğmesi görünür mü: çeviri sürüyor ve altyazı bu telefonun ekranında değil (yoksa altyazı da kararır).
+    var canDimScreen: Bool {
+        isRunning && ScreenDimmer.allowedOnPhone(showsSubtitlesOnPhone: settings.output.showsOnComputer)
+    }
+
+    /// Ekran siyaha döner, parlaklık en aza iner (önceki değer saklanır). Çeviri, TV'ye gönderim, ses ve Resim içinde resim
+    /// aynen sürer; ısıya göre yavaşlama (#1480) ve bellek koruması kendi kurallarıyla çalışır. Ekran zaten açık tutuluyor.
+    func dimScreen() {
+        guard canDimScreen, appActive, dimmer.dim(brightness: readBrightness(), translating: isRunning) else { return }
+        applyDim(automatic: false)
+    }
+
+    /// Ekran açılır, parlaklık eski değerine döner (dokunma, çeviri durdu, uygulama arka plana geçti).
+    func wakeScreen(_ reason: ScreenDimmer.WakeReason) {
+        guard let wake = dimmer.wake(reason) else { return }
+        if let brightness = wake.brightness { setBrightness(brightness) }
+        screenDimmed = false
+        SubtitleLog.write(wake.logLine)
+    }
+
+    /// Uygulama etkin olmaktan çıktı (Denetim Merkezi, arama, ana ekran, kilit): ekran açılır, parlaklık geri gelir.
+    func resignedActive() {
+        appActive = false
+        wakeScreen(.background)
+    }
+
+    private func applyDim(automatic: Bool) {
+        setBrightness(ScreenDimmer.dimmedBrightness)
+        dimHintSpot = dimmer.hintSpot
+        screenDimmed = true
+        SubtitleLog.write(ScreenDimmer.dimmedLine(automatic: automatic))
+    }
+
+    /// "Çeviri Başlayınca Ekranı Karart": görüntü ilk geldiğinde (oturumda bir kez) ekran kendiliğinden kararır.
+    private func autoDimIfWanted() {
+        guard canDimScreen, appActive,
+              dimmer.streamingStarted(autoDim: settings.dimScreenOnStart, brightness: readBrightness()) else { return }
+        applyDim(automatic: true)
     }
 
     /// Çeviri sürerken telefonun ev ağı adresini izler (bkz. `senderAddressChanged`).
@@ -1031,6 +1088,7 @@ final class PhoneModel: ObservableObject {
     /// Arka plana gitmeden yalnız etkin olmaktan çıkıp dönünce (Denetim Merkezi, bildirim, izin penceresi) çalışan PS5
     /// oturumu kapatılıp açılmaz: eskiden her dönüşte kapatılıyor, PS5'te ikinci hesap girip çıkıyordu.
     func becameActive(afterBackground: Bool = true) {
+        appActive = true
         if afterBackground { onResumedFromBackground() }
         // #1303: TV giderken bağlıydı, dönüşte bağlı değil (iPhone askıdayken kopma olayı gelmez).
         if tvAway.away, tvAway.returned(at: Date().timeIntervalSinceReferenceDate, linked: tvClients > 0) {
@@ -1045,7 +1103,9 @@ final class PhoneModel: ObservableObject {
         guard isRunning else { return }
         if afterBackground { markBackground(false) }
         // Arka planda geçen süre (Resim içinde resim açıksa çeviri bu sürede de sürdü) ve şimdiki ısı günlüğe.
-        if backgroundSince != nil {
+        if let since = backgroundSince {
+            // Android ile aynı satır (kopmaların arka planda mı olduğu görünsün).
+            RemotePlayLog.write("uygulama öne geldi; arka planda \(Int(Date().timeIntervalSince(since))) sn kaldı")
             writeThermal(force: true)
             backgroundSince = nil
         }
@@ -1064,9 +1124,13 @@ final class PhoneModel: ObservableObject {
     /// gecikmeli uyarı kurulur: Resim içinde resim penceresi açılmazsa iOS yerel ağ bağlantısını ve görüntü okumayı durdurur
     /// (pencere açılınca uyarı kalkar). Deneme modunda PS5 yok, uyarı da yok.
     func enteredBackground() {
+        resignedActive()
         if isRunning {
             markBackground(true)
-            if backgroundSince == nil { backgroundSince = Date() }
+            if backgroundSince == nil {
+                backgroundSince = Date()
+                RemotePlayLog.write("uygulama arka plana geçti; çeviri sürüyor")
+            }
         }
         if isRunning, settings.output.showsOnTV, !demoMode { tvAway.left(linked: tvClients > 0) }
         guard isRunning, !demoMode, notifiesDisconnect else { return }
@@ -1539,6 +1603,7 @@ final class PhoneModel: ObservableObject {
             SubtitleLog.write("PS5: Uzaktan Oynatma PS5'te çöktü (Remote Play on Console has crashed); PS5 tamamen kapatılıp açılmalı")
         }
         sessionState = state
+        if state == .streaming, !wasStreaming { autoDimIfWanted() }
         reconnectOffer.update(live: state == .streaming)
         subtitleOffTip.connectionChanged(streaming: state == .streaming)
         updateSubtitleOffTip()
@@ -1556,7 +1621,8 @@ final class PhoneModel: ObservableObject {
         }
         // PS5'e uzun süre ulaşılamıyor: TV'de de kısa not (bu duruma girerken bir kez; Mac, Windows, Android ile aynı).
         if state == .disconnected(.unreachable), !wasUnreachable {
-            server.sendSubtitle(String(localized: "Can't reach the PS5. It will reconnect on its own when the PS5 is back on the network."), durationMs: 8000)
+            server.sendSubtitle((console?.kind ?? .ps5).named(String(localized: "Can't reach the PS5. It will reconnect on its own when the PS5 is back on the network.")),
+                                durationMs: 8000)
         }
     }
 
@@ -1641,10 +1707,10 @@ final class PhoneModel: ObservableObject {
         ReadQueue.shared.onEvent = { [weak self] event in
             switch event {
             case .stalled(let stall, let rescued):
-                SubtitleLog.write("okuma takıldı: \(stall.logText); \(rescued ? "okumalar yedek okuyucuda (ayrı Vision oturumu, işlemci) sürüyor" : "takılan okuma bekleniyor")")
+                SubtitleLog.write("okuma takıldı: \(stall.logText); \(rescued ? "okumalar yedek okuyucuda (\(Self.rescuerName)) sürüyor" : "takılan okuma bekleniyor")")
             case .recovered(let ms): SubtitleLog.write("okuma düzeldi: takılan okuma \(ms) ms sonra bitti")
             case .rescueFailed(let stall, let failures):
-                SubtitleLog.write("yedek okuyucu da takıldı (\(failures). kez): \(stall.logText); \(failures >= ReadQueue.defaultMaxRescueFailures ? "yedek bırakıldı, okuma kilit çözülene ya da uygulama yeniden açılana dek duruyor" : "yedek, yeni oturumla yeniden açıldı")")
+                SubtitleLog.write("yedek okuyucu da takıldı (\(failures). kez): \(stall.logText); takılan istek iptal edildi; \(failures >= ReadQueue.defaultMaxRescueFailures ? "yedek \(ReadQueue.defaultRescueRetryMs / 1000) sn sonra yeniden denenecek" : "yedek yeniden açıldı")")
             case .abandonedFinished(let still):
                 SubtitleLog.write("bırakılan takılı okuma sonunda bitti (bitmeyen bırakılmış okuma: \(still))")
             case .abandoned(let ms, _, let cancelled):
@@ -1689,13 +1755,35 @@ final class PhoneModel: ObservableObject {
     }
 
     /// Kilitlenmede devreye giren yedek okuyucu bir kez kurulur (`ReadQueue.shared` süreç geneli).
+    ///
+    /// Önce sistemin Canlı Metin hizmeti (`LiveTextRescuer`, süreç dışında okur; #1667): bu süreçteki Vision kilitlenince
+    /// ayrı Vision oturumu da aynı kilidi bekliyordu, okuma uygulama kapatılana dek duruyordu. Hizmet art arda takılırsa
+    /// ayrı Vision oturumu (#1503) denenir; ikisi de takılırsa yedek yarım dakika sonra yeniden denenir (Mac ile aynı zincir).
     private static func installParkedRescuer() {
         let queue = ReadQueue.shared
         guard queue.rescuer == nil else { return }
         queue.rescuesOnlyWhenParked = true
-        queue.rescuer = IsolatedVisionRescuer { ms, fast in
-            SubtitleLog.write("yedek okuyucu okudu: \(ms) ms, \(fast ? "hızlı" : "isabetli") düzey; altyazı yedekten sürüyor")
+        let isolated = IsolatedVisionRescuer { ms, fast in
+            SubtitleLog.write("yedek okuyucu okudu: \(ms) ms, \(fast ? "hızlı" : "isabetli") düzey (ayrı Vision oturumu); altyazı yedekten sürüyor")
         }
+        guard LiveTextRescuer.isSupported else {
+            queue.rescuer = isolated
+            return
+        }
+        let liveText = LiveTextRescuer { ms in
+            SubtitleLog.write("yedek okuyucu okudu: \(ms) ms (sistemin Canlı Metin hizmeti, satır yerleri yok); altyazı yedekten sürüyor")
+        }
+        let chain = ChainedRescuer([(name: liveTextName, rescuer: liveText), (name: isolatedName, rescuer: isolated)])
+        chain.onSwitch = { _, name in SubtitleLog.write("yedek okuyucu art arda takıldı; sıradaki yedeğe geçildi: \(name)") }
+        queue.rescuer = chain
+    }
+
+    nonisolated private static let liveTextName = "sistemin Canlı Metin hizmeti, uygulama dışında"
+    nonisolated private static let isolatedName = "ayrı Vision oturumu, işlemci"
+
+    /// Günlükte şu an kullanılan yedeğin adı.
+    nonisolated private static var rescuerName: String {
+        (ReadQueue.shared.rescuer as? ChainedRescuer)?.currentName ?? isolatedName
     }
 
     /// Takılan okuma bırakılır, sonraki okumalar yeni kuyrukta hızlı düzeyde verilir (Android'de takılan tanıyıcı da
@@ -2491,7 +2579,12 @@ final class PhoneModel: ObservableObject {
 
     // MARK: - Durum metinleri
 
+    /// Konsolun durumu; PS4 kayıtlıyken metinler "PS5" demez (#1648; Mac, Windows, Android ile aynı).
     var ps5StatusText: String {
+        isXbox ? consoleStatusText : (console?.kind ?? .ps5).named(consoleStatusText)
+    }
+
+    private var consoleStatusText: String {
         switch sessionState {
         case .streaming: return String(localized: "Connected")
         case .connecting:
