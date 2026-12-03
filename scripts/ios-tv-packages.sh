@@ -48,8 +48,15 @@ with zipfile.ZipFile(dst, 'w', zipfile.ZIP_STORED) as z:
     for path, name in sorted(files, key=lambda item: item[1]):
         info = zipfile.ZipInfo(name, (1980, 1, 1, 0, 0, 0))
         with open(path, 'rb') as f:
-            z.writestr(info, f.read())
-    z.writestr(zipfile.ZipInfo('index.html', (1980, 1, 1, 0, 0, 0)), '\n'.join(lines).encode('utf-8'))
+            data = f.read()
+        if name == 'config.xml':
+            data = data.replace(b'id="CouchSubsT.CouchSubs" package="CouchSubsT"', b'id="BatviaGame.BatviaGame" package="BatviaGame"')
+            data = data.replace(b'<name>CouchSubs</name>', b'<name>Batvia Game AI</name>')
+            data = data.replace(b'id="https://github.com/yorulmazsinan/couchsubs"', b'id="https://github.com/254n6m6rkm-lang/batvia-game-ai"')
+        elif name == 'i18n.js':
+            data = data.replace(b'CouchSubs', b'Batvia Game AI')
+        z.writestr(info, data)
+    z.writestr(zipfile.ZipInfo('index.html', (1980, 1, 1, 0, 0, 0)), '\n'.join(lines).replace('<title>CouchSubs</title>', '<title>Batvia Game AI</title>').encode('utf-8'))
 PYEOF
 mv -f "$SAMSUNG_STAGE" "$OUT/couchsubs-samsung.wgt"
 rm -rf "$ICON_STAGE"
