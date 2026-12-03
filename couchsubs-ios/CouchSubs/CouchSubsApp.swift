@@ -196,6 +196,7 @@ enum ConnectionAlert {
         let content = UNMutableNotificationContent()
         content.title = ConsoleText.connectionLost(xbox: xbox)
         content.body = String(localized: "Subtitles stopped. Open CouchSubs to reconnect.")
+        content.body = content.body.replacingOccurrences(of: "CouchSubs", with: "Batvia Game AI")
         content.sound = .default
         // Aynı kimlik: art arda kopmalarda bildirimler birikmez, sonuncusu kalır.
         let request = UNNotificationRequest(identifier: identifier, content: content, trigger: nil)
@@ -216,6 +217,7 @@ enum ConnectionAlert {
         content.body = pipEnabled
             ? String(localized: "The small Picture in Picture window closed, so iPhone paused CouchSubs. Open CouchSubs to continue; it reconnects by itself.")
             : String(localized: "iPhone pauses CouchSubs in the background. Open CouchSubs to continue; it reconnects by itself. To keep translating in a small window, turn on “Keep translating in the background” in Profile.")
+        content.body = content.body.replacingOccurrences(of: "CouchSubs", with: "Batvia Game AI")
         content.sound = .default
         let trigger = UNTimeIntervalNotificationTrigger(timeInterval: pausedDelay, repeats: false)
         UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: pausedIdentifier, content: content, trigger: trigger))
@@ -230,6 +232,7 @@ enum ConnectionAlert {
         let content = UNMutableNotificationContent()
         content.title = String(localized: "TV connection lost")
         content.body = String(localized: "The TV lost the connection while CouchSubs was in the background. Keep CouchSubs open while you play; open it now and it reconnects by itself.")
+        content.body = content.body.replacingOccurrences(of: "CouchSubs", with: "Batvia Game AI")
         content.sound = .default
         UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: tvLostIdentifier, content: content, trigger: nil))
     }
